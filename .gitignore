@@ -1,0 +1,26 @@
+# Composer
+/vendor/
+
+# Real configuration and runtime data (never commit: contains credentials, logs)
+/config.php
+/var/
+
+# Tool caches
+/.phpunit.cache/
+/.phpcs-cache
+/phpunit.xml
+/phpstan.neon
+/phpcs.xml
+
+# Editors / OS
+.idea/
+.DS_Store
+Thumbs.db
+
+# Instructions for Claude Code (kept locally, not published)
+/CLAUDE.md
+
+# Local secrets supplied by 1Password
+.env
+.env.*
+!.env.example
