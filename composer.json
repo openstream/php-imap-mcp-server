@@ -66,7 +66,8 @@
             "@stan",
             "@test"
         ],
-        "test:http": "python3 tests/e2e/local-smoke.py"
+        "test:http": "python3 tests/e2e/local-smoke.py",
+        "test:apache": "python3 tests/e2e/ddev-apache-smoke.py"
     },
     "scripts-descriptions": {
         "test": "Run unit tests",
