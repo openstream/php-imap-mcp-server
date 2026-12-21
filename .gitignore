@@ -24,3 +24,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Python development helper cache
+__pycache__/
+*.pyc

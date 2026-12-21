@@ -25,18 +25,20 @@ final class LoginPage
         int $status = 200,
     ): Response {
         $body = sprintf(
-            '<h1>メールアカウントでログイン</h1>'
-            . '<p><strong>%s</strong> がこのメールボックスへのアクセスを求めています。'
-            . 'ログインすると <strong>%s</strong> に戻ります。</p>'
+            '<h1>Mit deinem E-Mail-Konto anmelden</h1>'
+            . '<p><strong>%s</strong> möchte auf dein Postfach zugreifen. '
+            . 'Nach der Anmeldung kehrst du zu <strong>%s</strong> zurück.</p>'
             . '%s'
             . '<form method="post" autocomplete="on">'
             . '<input type="hidden" name="request" value="%s">'
-            . '<label>メールアドレス<input type="email" name="email" value="%s" required autocomplete="username"></label>'
-            . '<label>パスワード<input type="password" name="password" required autocomplete="current-password"></label>'
-            . '<button type="submit">ログイン</button>'
+            . '<label>E-Mail-Adresse<input type="email" name="email" value="%s" '
+            . 'required autocomplete="username"></label>'
+            . '<label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>'
+            . '<button type="submit">Anmelden und erlauben</button>'
             . '</form>'
-            . '<p class="note">パスワードはこのサーバーとメールサーバーの間でだけ使われ、%s には渡されません。'
-            . 'このサーバーからメールが送信されることはありません。</p>',
+            . '<p class="note">Dein Passwort wird zur Anmeldung beim Mailserver verwendet '
+            . 'und nicht im Klartext an %s weitergegeben. '
+            . 'Dieser Server versendet keine E-Mails.</p>',
             self::e($clientName),
             self::e($redirectHost),
             $error === null ? '' : '<p class="error" role="alert">' . self::e($error) . '</p>',
@@ -45,15 +47,15 @@ final class LoginPage
             self::e($clientName),
         );
 
-        return Response::html($status, self::page('ログイン', $body), self::headers($redirectOrigin));
+        return Response::html($status, self::page('Anmeldung', $body), self::headers($redirectOrigin));
     }
 
     public static function error(string $message, int $status = 400): Response
     {
-        $body = '<h1>ログインを続けられません</h1><p class="error">' . self::e($message) . '</p>'
-            . '<p>接続元のアプリに戻り、最初からやり直してください。</p>';
+        $body = '<h1>Anmeldung nicht möglich</h1><p class="error">' . self::e($message) . '</p>'
+            . '<p>Kehre zur anfragenden App zurück und starte die Anmeldung erneut.</p>';
 
-        return Response::html($status, self::page('エラー', $body), self::headers(null));
+        return Response::html($status, self::page('Fehler', $body), self::headers(null));
     }
 
     /**
@@ -76,7 +78,7 @@ final class LoginPage
 
     private static function page(string $title, string $body): string
     {
-        return '<!doctype html><html lang="ja"><head><meta charset="utf-8">'
+        return '<!doctype html><html lang="de"><head><meta charset="utf-8">'
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex">'
             . '<title>' . self::e($title) . ' - php-imap-mcp</title><style>'

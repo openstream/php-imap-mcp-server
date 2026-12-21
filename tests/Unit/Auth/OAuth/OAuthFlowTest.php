@@ -421,6 +421,16 @@ final class OAuthFlowTest extends TestCase
         self::assertSame(302, $this->submitLogin($page, origin: self::OWN_ORIGIN)->status);
     }
 
+    public function testLoginPageShowsGermanLabelsAndExplicitConsent(): void
+    {
+        $page = $this->app()->handle($this->get('/mcp/authorize', $this->authorizeQuery(TestConfig::pkce())));
+        self::assertSame(200, $page->status);
+        self::assertStringContainsString('lang="de"', $page->body);
+        self::assertStringContainsString('E-Mail-Adresse', $page->body);
+        self::assertStringContainsString('Anmelden und erlauben', $page->body);
+        self::assertStringContainsString('Dieser Server versendet keine E-Mails', $page->body);
+    }
+
     public function testTheLoginFormSendsItsOriginButNoReferrerToOtherSites(): void
     {
         $page = $this->app()->handle($this->get('/mcp/authorize', $this->authorizeQuery(TestConfig::pkce())));
