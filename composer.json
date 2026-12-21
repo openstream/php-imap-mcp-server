@@ -45,7 +45,7 @@
     },
     "config": {
         "platform": {
-            "php": "8.3.38"
+            "php": "8.4.0"
         },
         "sort-packages": true,
         "optimize-autoloader": true
