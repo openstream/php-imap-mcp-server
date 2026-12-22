@@ -7,6 +7,10 @@ digest=${2:-}
 case "$revision$digest" in *[!0-9a-f]*|'') exit 2 ;; esac
 [ "${#revision}" -eq 40 ] && [ "${#digest}" -eq 64 ] && [ "$#" -eq 2 ] || exit 2
 cd "$root"
+# The hosting provider's chroot mixes /usr/bin/git 2.41 with git-core/git 2.39. Use one binary
+# for built-in child commands as well. This deployment remote uses SSH, not HTTPS helpers.
+git_binary=$(command -v git)
+export GIT_EXEC_PATH="${git_binary%/*}"
 umask 077
 mkdir -p .deploy/releases
 mkdir .deploy/deploy.lock || { echo 'Another deployment holds the lock.' >&2; exit 1; }
