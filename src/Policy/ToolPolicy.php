@@ -20,6 +20,8 @@ final class ToolPolicy
         'search_emails' => true,
         'get_email' => true,
         'save_draft' => true,
+        'prepare_email' => false,
+        'send_email' => false,
         'set_flags' => false,
         'move_email' => false,
     ];

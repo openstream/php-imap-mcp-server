@@ -38,7 +38,9 @@ final class LoginPage
             . '</form>'
             . '<p class="note">Dein Passwort wird zur Anmeldung beim Mailserver verwendet '
             . 'und nicht im Klartext an %s weitergegeben. '
-            . 'Dieser Server versendet keine E-Mails.</p>',
+            . 'Je nach Freigabe kann die App E-Mails lesen und Entwürfe erstellen. '
+            . 'Ist der Versand freigeschaltet, darf sie nach deiner ausdrücklichen Bestätigung '
+            . 'einer vollständigen Vorschau auch E-Mails senden.</p>',
             self::e($clientName),
             self::e($redirectHost),
             $error === null ? '' : '<p class="error" role="alert">' . self::e($error) . '</p>',

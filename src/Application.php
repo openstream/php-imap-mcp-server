@@ -7,6 +7,11 @@ namespace Cartwright\ImapMcp;
 use Cartwright\ImapMcp\Auth\Account;
 use Cartwright\ImapMcp\Auth\Guard;
 use Cartwright\ImapMcp\Auth\Lockout;
+use Cartwright\ImapMcp\Auth\Principal;
+use Cartwright\ImapMcp\Mail\Smtp\OutgoingMail;
+use Cartwright\ImapMcp\Mail\Smtp\SendQueue;
+use Cartwright\ImapMcp\Mail\Smtp\SmtpSender;
+use Cartwright\ImapMcp\Tools\OutgoingMailTool;
 use Cartwright\ImapMcp\Auth\OAuth\AccessTokenAuthenticator;
 use Cartwright\ImapMcp\Auth\OAuth\AuthorizeEndpoint;
 use Cartwright\ImapMcp\Auth\OAuth\CredentialVerifier;
@@ -115,7 +120,7 @@ final class Application
         // Connects only when a tool uses it; disconnects at the end of the request (SPEC.md 4).
         $mailbox = ($this->mailboxFactory)($account);
         try {
-            $tools = new ToolRegistry($this->config->tools->filter($this->tools($account, $mailbox, $deadline)));
+            $tools = new ToolRegistry($this->config->tools->filter($this->tools($principal, $mailbox, $deadline)));
 
             return (new Server($tools, $audit))->handle($request);
         } finally {
@@ -213,8 +218,17 @@ final class Application
      *
      * @return list<Tool>
      */
-    private function tools(Account $account, Mailbox $mailbox, Deadline $deadline): array
+    private function tools(Principal $principal, Mailbox $mailbox, Deadline $deadline): array
     {
+        $account = $principal->account;
+        $outgoing = new OutgoingMail(
+            $account,
+            $mailbox,
+            $this->config->policy,
+            new SendQueue($this->config->runtime->storageDir . '/outbox'),
+            new SmtpSender(),
+            $account->email . "\n" . $principal->clientId . "\n" . $principal->grantId,
+        );
         $policy = $this->config->policy;
         $timezone = $this->config->runtime->timezone;
 
@@ -223,6 +237,8 @@ final class Application
             new SearchEmailsTool($mailbox, $policy, $timezone, $deadline),
             new GetEmailTool($mailbox, $policy, $timezone),
             new SaveDraftTool($mailbox, $account, $policy, $timezone),
+            new OutgoingMailTool($outgoing, false),
+            new OutgoingMailTool($outgoing, true),
         ];
     }
 

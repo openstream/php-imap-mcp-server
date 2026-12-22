@@ -119,7 +119,7 @@ final class ConfigParserTest extends TestCase
         yield 'origin with path' => [['auth' => ['allowed_origins' => ['https://claude.ai/']]], 'allowed_origins[0]'];
         yield 'lockout zero' => [['auth' => ['lockout' => ['max_failures' => 0]]], 'auth.lockout.max_failures'];
         yield 'tool flag not bool' => [['tools' => ['set_flags' => 1]], 'tools.set_flags must be true or false'];
-        yield 'unknown tool' => [['tools' => ['send_email' => true]], 'unknown key tools.send_email'];
+        yield 'unknown tool' => [['tools' => ['delete_email' => true]], 'unknown key tools.delete_email'];
         yield 'search limit over 50' => [['policy' => ['search_limit_max' => 51]], 'policy.search_limit_max'];
         yield 'folders not list' => [['policy' => ['allowed_folders' => 'INBOX']], 'policy.allowed_folders'];
         yield 'trash flag not bool' => [['policy' => ['deny_move_to_trash' => 'yes']], 'deny_move_to_trash'];

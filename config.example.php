@@ -60,6 +60,9 @@ return [
         'search_emails' => true,
         'get_email' => true,
         'save_draft' => true,
+        // SMTP requires both tools and explicit approval in the client. Disabled until configured.
+        'prepare_email' => false,
+        'send_email' => false,
         'set_flags' => false,
         'move_email' => false,
     ],

@@ -100,6 +100,18 @@ final class FakeMailbox implements Mailbox
         return $this->nextUid;
     }
 
+    /** @var list<array{folder: string, message: string, messageId: string}> */
+    public array $sentCopies = [];
+
+    public function appendSent(string $folder, string $message, string $messageId): ?int
+    {
+        $this->fail();
+        $this->folderValidity($folder);
+        $this->sentCopies[] = compact('folder', 'message', 'messageId');
+
+        return $this->nextUid;
+    }
+
     public function close(): void
     {
         $this->closed = true;

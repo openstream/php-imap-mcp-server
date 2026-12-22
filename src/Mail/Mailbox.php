@@ -55,6 +55,9 @@ interface Mailbox
      */
     public function appendDraft(string $folder, string $message, string $messageId): ?int;
 
+    /** Saves an accepted outgoing message with \Seen only, never \Draft. */
+    public function appendSent(string $folder, string $message, string $messageId): ?int;
+
     /**
      * Disconnects. Safe to call more than once and when never connected.
      */

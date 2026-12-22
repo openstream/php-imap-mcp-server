@@ -22,11 +22,13 @@ final class ToolPolicyTest extends TestCase
         }
         self::assertFalse($policy->isEnabled('set_flags'));
         self::assertFalse($policy->isEnabled('move_email'));
+        self::assertFalse($policy->isEnabled('prepare_email'));
+        self::assertFalse($policy->isEnabled('send_email'));
     }
 
     public function testUnknownToolsAreNeverEnabled(): void
     {
-        self::assertFalse((new ToolPolicy(['send_email' => true]))->isEnabled('send_email'));
+        self::assertFalse((new ToolPolicy(['delete_email' => true]))->isEnabled('delete_email'));
     }
 
     public function testFilterKeepsOnlyEnabledToolsInOrder(): void

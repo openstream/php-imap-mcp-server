@@ -428,7 +428,7 @@ final class OAuthFlowTest extends TestCase
         self::assertStringContainsString('lang="de"', $page->body);
         self::assertStringContainsString('E-Mail-Adresse', $page->body);
         self::assertStringContainsString('Anmelden und erlauben', $page->body);
-        self::assertStringContainsString('Dieser Server versendet keine E-Mails', $page->body);
+        self::assertStringContainsString('nach deiner ausdrücklichen Bestätigung', $page->body);
     }
 
     public function testTheLoginFormSendsItsOriginButNoReferrerToOtherSites(): void

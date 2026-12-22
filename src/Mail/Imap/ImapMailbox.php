@@ -310,12 +310,22 @@ final class ImapMailbox implements Mailbox
 
     public function appendDraft(string $folder, string $message, string $messageId): ?int
     {
+        return $this->append($folder, $message, $messageId, ['\\Draft', '\\Seen']);
+    }
+
+    public function appendSent(string $folder, string $message, string $messageId): ?int
+    {
+        return $this->append($folder, $message, $messageId, ['\\Seen']);
+    }
+
+    /** @param list<string> $flags */
+    private function append(string $folder, string $message, string $messageId, array $flags): ?int
+    {
         // Opened writable (SELECT): it reports a missing folder as such, and Courier-IMAP (XServer) refuses an
         // APPEND to the folder that is open read-only ("NO Current box is selected READ-ONLY.", M6).
         $this->open($folder, true);
         $raw = self::encodeName($folder);
         $imap = $this->connection();
-        $flags = ['\\Draft', '\\Seen'];
         $lines = $this->call(static fn () => $imap->appendMessage($raw, $message, $flags)->validatedData());
         $this->selected = null; // the folder changed
 
