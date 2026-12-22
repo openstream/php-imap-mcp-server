@@ -28,3 +28,6 @@ Thumbs.db
 # Python development helper cache
 __pycache__/
 *.pyc
+
+# Private deployment archives and versioned production dependencies
+/.deploy/
