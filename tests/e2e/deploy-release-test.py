@@ -61,7 +61,10 @@ print(code, end='')
     def archive():
         output = io.BytesIO()
         with tarfile.open(fileobj=output, mode='w:gz') as archive:
-            data = b'<?php // production dependency fixture'
+            data = b'''<?php
+namespace Cartwright\\ImapMcp;
+final class Application { public static function run(string $path): void { echo $path; } }
+'''
             info = tarfile.TarInfo('vendor/autoload.php')
             info.size = len(data)
             archive.addfile(info, io.BytesIO(data))
@@ -97,6 +100,13 @@ print(code, end='')
         self.assertNotEqual(0, self.deploy(digest='0' * 64).returncode)
         self.assertEqual(previous, os.readlink(self.root / '.deploy/current'))
         self.assert_private_state_preserved()
+
+    def test_bootstrap_uses_physical_release_path_instead_of_cached_pointer(self):
+        self.assertEqual(0, self.deploy().returncode)
+        result = subprocess.run(['php', str(self.root / 'public/index.php')],
+                                check=True, capture_output=True, text=True)
+        expected = self.root / '.deploy' / os.readlink(self.root / '.deploy/current') / 'config.php'
+        self.assertEqual(str(expected), os.path.normpath(result.stdout))
 
     def test_health_failure_restores_previous_release(self):
         self.assertEqual(0, self.deploy().returncode)

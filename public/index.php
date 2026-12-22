@@ -8,10 +8,12 @@ declare(strict_types=1);
  * e.g. '/home/USER/php-imap-mcp'.
  */
 
-// Automated deployments switch a complete private release with one atomic symlink rename.
-$appRoot = is_link(__DIR__ . '/../.deploy/current')
-    ? __DIR__ . '/../.deploy/current'
-    : __DIR__ . '/..';
+// Read the release pointer each request; include physical paths so FastCGI's realpath cache
+// cannot keep loading the previous symlink target after activation or rollback.
+$releaseLink = __DIR__ . '/../.deploy/current';
+clearstatcache(true, $releaseLink);
+$release = is_link($releaseLink) ? readlink($releaseLink) : false;
+$appRoot = $release === false ? __DIR__ . '/..' : __DIR__ . '/../.deploy/' . $release;
 
 // config.php must be outside public_html. The PHP_IMAP_MCP_CONFIG environment variable overrides this.
 $configPath = $appRoot . '/config.php';
