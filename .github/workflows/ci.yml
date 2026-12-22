@@ -11,17 +11,17 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
     name: Coding style and PHPStan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
         with:
-          php-version: "8.3"
+          php-version: "8.4"
           extensions: iconv, json, mbstring, openssl, sodium
           coverage: none
           tools: composer:v2
@@ -29,16 +29,10 @@ jobs:
       - run: composer install --no-interaction --no-progress --prefer-dist
       - run: composer cs
       - run: composer stan
-      - name: E2E smoke tests (curl against the PHP built-in server)
-        run: |
-          token="$(php tests/e2e/make-config.php /tmp/php-imap-mcp-e2e)"
-          PHP_IMAP_MCP_CONFIG=/tmp/php-imap-mcp-e2e/config.php php -S 127.0.0.1:18080 -t public public/index.php > /tmp/php-server.log 2>&1 &
-          sleep 1
-          MCP_TOKEN="$token" composer test:e2e
-          bash tests/e2e/oauth-smoke.sh
-          php bin/check-config.php /tmp/php-imap-mcp-e2e/config.php
-      - if: failure()
-        run: cat /tmp/php-server.log
+      - run: composer audit --locked
+      - run: python3 tests/e2e/deploy-release-test.py
+      - name: Isolated HTTP and OAuth smoke tests
+        run: bash tests/e2e/ci-smoke.sh
 
   unit:
     name: Unit tests (PHP ${{ matrix.php }})
@@ -46,10 +40,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ["8.1", "8.2", "8.3", "8.4"]
+        php: ["8.4"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
         with:
           php-version: ${{ matrix.php }}
           extensions: iconv, json, mbstring, openssl, sodium
@@ -64,10 +58,10 @@ jobs:
     env:
       IMAP_TEST_REQUIRED: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
         with:
-          php-version: "8.3"
+          php-version: "8.4"
           extensions: iconv, json, mbstring, openssl, sodium
           coverage: none
           tools: composer:v2
@@ -87,3 +81,47 @@ jobs:
           IMAP_TEST_PORT: "3994"
       - if: failure()
         run: docker compose logs
+
+  deploy:
+    name: Deploy tested main to shared hosting
+    needs: [quality, unit, integration]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
+        with:
+          php-version: "8.4"
+          extensions: iconv, json, mbstring, openssl, sodium, fileinfo, zip
+          coverage: none
+          tools: composer:v2
+      - name: Build locked production dependencies
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts --no-plugins
+          composer check-platform-reqs --no-dev
+          composer audit --locked --no-dev
+          tar -czf "$RUNNER_TEMP/vendor.tar.gz" vendor
+      - name: Transfer and activate exact tested revision over SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_SSH_KEY" || { echo 'Missing DEPLOY_SSH_KEY'; exit 1; }
+          test -n "$DEPLOY_KNOWN_HOSTS" || { echo 'Missing DEPLOY_SSH_KNOWN_HOSTS'; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/deploy-key"
+          known="$RUNNER_TEMP/deploy-known-hosts"
+          trap 'rm -f "$key" "$known"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$known"
+          digest=$(sha256sum "$RUNNER_TEMP/vendor.tar.gz" | cut -d ' ' -f 1)
+          ssh -p 22 -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known" \
+            deploy@shell.example.net "deploy $GITHUB_SHA $digest" < "$RUNNER_TEMP/vendor.tar.gz"

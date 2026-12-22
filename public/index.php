@@ -8,15 +8,18 @@ declare(strict_types=1);
  * e.g. '/home/USER/php-imap-mcp'.
  */
 
-const APP_ROOT = __DIR__ . '/..';
+// Automated deployments switch a complete private release with one atomic symlink rename.
+$appRoot = is_link(__DIR__ . '/../.deploy/current')
+    ? __DIR__ . '/../.deploy/current'
+    : __DIR__ . '/..';
 
 // config.php must be outside public_html. The PHP_IMAP_MCP_CONFIG environment variable overrides this.
-const CONFIG_PATH = APP_ROOT . '/config.php';
+$configPath = $appRoot . '/config.php';
 
 // Dependency notices must not corrupt protocol responses during autoload.
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 
-require APP_ROOT . '/vendor/autoload.php';
+require $appRoot . '/vendor/autoload.php';
 
-\Cartwright\ImapMcp\Application::run(CONFIG_PATH);
+\Cartwright\ImapMcp\Application::run($configPath);
