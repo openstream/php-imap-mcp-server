@@ -101,6 +101,16 @@ final class Application { public static function run(string $path): void { echo 
         self.assertEqual(previous, os.readlink(self.root / '.deploy/current'))
         self.assert_private_state_preserved()
 
+    def test_shared_private_paths_survive_a_different_webserver_root(self):
+        self.assertEqual(0, self.deploy().returncode)
+        # SSH's chroot and FastCGI see different absolute prefixes for the same app directory.
+        web_root = self.base / 'web-visible-app'
+        self.root.rename(web_root)
+        current = web_root / '.deploy/current'
+        self.assertEqual(web_root / 'config.php', (current / 'config.php').resolve())
+        self.assertEqual('preserve this receipt', (current / 'var/receipt.json').read_text())
+        self.assertEqual('<?php return [];', (current / 'config.php').read_text())
+
     def test_bootstrap_uses_physical_release_path_instead_of_cached_pointer(self):
         self.assertEqual(0, self.deploy().returncode)
         result = subprocess.run(['php', str(self.root / 'public/index.php')],

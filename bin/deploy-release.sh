@@ -58,8 +58,9 @@ if [ ! -f "$target/.complete" ]; then
     tar -xzf "$archive" -C "$target"
     test -f "$target/vendor/autoload.php"
     mkdir -p var
-    ln -s "$root/config.php" "$target/config.php"
-    ln -s "$root/var" "$target/var"
+    # SSH sees a chroot path; FastCGI sees /var/www/vhosts/... . Relative links work in both contexts.
+    ln -s ../../../config.php "$target/config.php"
+    ln -s ../../../var "$target/var"
     touch "$target/.complete"
 fi
 ln -s "$release" "$next"

@@ -1,4 +1,5 @@
 """One-shot local OAuth/PKCE check. Tokens and IMAP credentials are never logged or saved."""
+import argparse
 import base64
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -12,16 +13,22 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-RESOURCE = 'https://mcp-mail.ddev.site/mcp'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--production', action='store_true',
+                    help='Check mcp.example.com with the production-check client and system CA trust.')
+parser.add_argument('--list-folders', action='store_true',
+                    help='Also call the approved read-only list_folders tool; never read message contents.')
+options = parser.parse_args()
+RESOURCE = 'https://mcp.example.com/mcp' if options.production else 'https://mcp-mail.ddev.site/mcp'
 CALLBACK = 'http://127.0.0.1:8766/callback'
-CLIENT = 'local-check'
+CLIENT = 'production-check' if options.production else 'local-check'
 verifier = secrets.token_urlsafe(48)
 challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
 state = secrets.token_urlsafe(32)
-ca = Path(subprocess.check_output(['mkcert', '-CAROOT'], text=True).strip()) / 'rootCA.pem'
+ca = None if options.production else Path(subprocess.check_output(['mkcert', '-CAROOT'], text=True).strip()) / 'rootCA.pem'
 opener = urllib.request.build_opener(
     urllib.request.ProxyHandler({}),
-    urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(ca))),
+    urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(ca) if ca is not None else None)),
 )
 result = None
 
@@ -35,7 +42,8 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path == '/callback':
             parameters = urllib.parse.parse_qs(parsed.query)
-            if parameters.get('state') != [state] or len(parameters.get('code', [])) != 1:
+            if (parameters.get('state') != [state] or len(parameters.get('code', [])) != 1
+                    or parameters.get('iss') != [RESOURCE]):
                 self.send_error(400, 'Invalid callback')
                 return
             if result is not None:
@@ -61,12 +69,22 @@ class Handler(BaseHTTPRequestHandler):
                     payload = json.load(response)
                 if 'result' not in payload or 'tools' not in payload['result']:
                     raise RuntimeError('No MCP result')
+                if options.list_folders:
+                    rpc = json.dumps({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+                                      'params': {'name': 'list_folders', 'arguments': {}}}).encode()
+                    folder_request = urllib.request.Request(RESOURCE, data=rpc, headers=dict(request.headers))
+                    with opener.open(folder_request, timeout=30) as response:
+                        folders = json.load(response).get('result', {})
+                    if folders.get('isError') or not isinstance(folders.get('structuredContent', {}).get('folders'), list):
+                        raise RuntimeError('No folder result')
+                    print('PASS authenticated list_folders: '
+                          + str(len(folders['structuredContent']['folders'])) + ' folders; no messages read.', flush=True)
                 result = 'OAuth-Anmeldung und MCP-Toolliste erfolgreich. Keine E-Mails gelesen oder verändert.'
                 del token_data
                 print('PASS OAuth code exchange and authenticated tools/list; no tokens retained.', flush=True)
             except Exception:
-                result = 'Der lokale OAuth-Test ist fehlgeschlagen. Keine Zugangsdaten werden ausgegeben.'
-                print('FAIL local OAuth test; details intentionally omitted to protect credentials.', flush=True)
+                result = 'Der OAuth-Test ist fehlgeschlagen. Keine Zugangsdaten werden ausgegeben.'
+                print('FAIL OAuth test; details intentionally omitted to protect credentials.', flush=True)
             self.send_response(303)
             self.send_header('Location', '/done')
             self.send_header('Cache-Control', 'no-store')
