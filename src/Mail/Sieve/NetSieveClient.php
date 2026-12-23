@@ -33,6 +33,28 @@ final class NetSieveClient implements SieveClient
         ]];
     }
 
+    public function inventory(): array
+    {
+        $connection = $this->connection();
+        $active = null;
+        $names = self::strings(self::checked($connection->listScripts($active)));
+        if (count($names) > 64) {
+            throw new RuntimeException('Too many Sieve scripts for this operation.');
+        }
+        foreach ($names as $name) {
+            self::name($name);
+        }
+        if ($active !== null && !in_array($active, $names, true)) {
+            throw new RuntimeException('Invalid active Sieve script.');
+        }
+
+        return [
+            'active' => $active,
+            'script_names' => $names,
+            'extensions' => array_map('strtolower', self::strings($connection->getExtensions())),
+        ];
+    }
+
     public function snapshot(): SieveSnapshot
     {
         $connection = $this->connection();

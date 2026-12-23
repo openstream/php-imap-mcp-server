@@ -39,6 +39,9 @@ final class ManageSieveTest extends TestCase
         $before = null;
         try {
             $before = $client->snapshot();
+            $inventory = $client->inventory();
+            self::assertSame($before->active, $inventory['active']);
+            self::assertSame(array_keys($before->scripts), $inventory['script_names']);
             self::assertContains('fileinto', $before->extensions);
             self::assertContains('include', $before->extensions);
             $baseName = 'roundcube-fixture-' . bin2hex(random_bytes(6));

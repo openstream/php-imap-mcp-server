@@ -27,8 +27,17 @@ final class FakeSieve implements SieveClient
     public bool $failActivateAfterSuccess = false;
     public bool $closed = false;
     public int $reads = 0;
+    public int $inventoryReads = 0;
     /** @var (Closure(): void)|null */
     public ?Closure $afterPut = null;
+
+    public function inventory(): array
+    {
+        $this->inventoryReads++;
+
+        return ['active' => $this->active, 'script_names' => array_keys($this->scripts),
+            'extensions' => $this->extensions];
+    }
 
     public function snapshot(): SieveSnapshot
     {

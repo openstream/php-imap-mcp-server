@@ -18,6 +18,8 @@ parser.add_argument('--production', action='store_true',
                     help='Check mcp.example.com with the production-check client and system CA trust.')
 parser.add_argument('--list-folders', action='store_true',
                     help='Also call the approved read-only list_folders tool; never read message contents.')
+parser.add_argument('--check-managesieve', action='store_true',
+                    help='Only list ManageSieve script names/capabilities; never fetch source or change rules.')
 options = parser.parse_args()
 RESOURCE = 'https://mcp.example.com/mcp' if options.production else 'https://mcp-mail.ddev.site/mcp'
 CALLBACK = 'http://127.0.0.1:8766/callback'
@@ -80,6 +82,22 @@ class Handler(BaseHTTPRequestHandler):
                     print('PASS authenticated list_folders: '
                           + str(len(folders['structuredContent']['folders'])) + ' folders; no messages read.', flush=True)
                 result = 'OAuth-Anmeldung und MCP-Toolliste erfolgreich. Keine E-Mails gelesen oder verändert.'
+                if options.check_managesieve:
+                    rpc = json.dumps({'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
+                                      'params': {'name': 'list_rules', 'arguments': {'names_only': True}}}).encode()
+                    sieve_request = urllib.request.Request(RESOURCE, data=rpc, headers=dict(request.headers))
+                    with opener.open(sieve_request, timeout=30) as response:
+                        sieve = json.load(response).get('result', {})
+                    inventory = sieve.get('structuredContent', {})
+                    if (sieve.get('isError') or not isinstance(inventory.get('script_names'), list)
+                            or 'scripts' in inventory):
+                        raise RuntimeError('No names-only ManageSieve result')
+                    runtime = inventory.get('runtime', {})
+                    if options.production and (not runtime.get('php', '').startswith('8.4.')
+                                               or runtime.get('sapi') in (None, 'cli', 'phpdbg')):
+                        raise RuntimeError('Not the expected production web-PHP context')
+                    print('PASS authenticated ManageSieve names-only: ' + json.dumps(inventory, ensure_ascii=True), flush=True)
+                    result = 'Produktive ManageSieve-Anmeldung erfolgreich. Nur Skriptnamen gelesen, keine Regeln verändert.'
                 del token_data
                 print('PASS OAuth code exchange and authenticated tools/list; no tokens retained.', flush=True)
             except Exception:

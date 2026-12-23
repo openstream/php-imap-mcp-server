@@ -15,6 +15,36 @@ use RuntimeException;
 
 final class NetSieveClientTest extends TestCase
 {
+    public function testInventoryAuthenticatesButCannotFetchSourceOrWriteScripts(): void
+    {
+        $driver = $this->driver();
+        $driver->expects(self::once())->method('connect')
+            ->with('mail.example.net', 4190, NetSieveClient::tlsOptions(), true)->willReturn(true);
+        $driver->expects(self::once())->method('login')->with('test@example.com', 'fake-password', 'PLAIN')
+            ->willReturn(true);
+        $driver->expects(self::once())->method('listScripts')
+            ->willReturnCallback(static function (?string &$active = null): array {
+                $active = 'roundcube';
+
+                return ['roundcube', 'other'];
+            });
+        $driver->method('getExtensions')->willReturn(['FILEINTO', 'INCLUDE']);
+        $driver->expects(self::never())->method('getScript');
+        $driver->expects(self::never())->method('installScript');
+        $driver->expects(self::never())->method('setActive');
+        $driver->expects(self::never())->method('_doCmd');
+        $driver->expects(self::once())->method('disconnect')->with(false)->willReturn(true);
+        $client = $this->client($driver);
+        try {
+            self::assertSame([
+                'active' => 'roundcube', 'script_names' => ['roundcube', 'other'],
+                'extensions' => ['fileinto', 'include'],
+            ], $client->inventory());
+        } finally {
+            $client->close();
+        }
+    }
+
     public function testVerifiedTlsIsRequiredBeforePlainAuthenticationAndCloseDisconnects(): void
     {
         $driver = $this->driver();

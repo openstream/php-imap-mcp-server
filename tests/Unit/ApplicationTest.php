@@ -185,6 +185,20 @@ final class ApplicationTest extends TestCase
         self::assertSame(0, $sieve->reads);
     }
 
+    public function testNamesOnlyUsesAuthenticatedAccountAndClosesWithoutFetchingSources(): void
+    {
+        $sieve = new FakeSieve();
+        $config = TestConfig::config(['tools' => ['list_rules' => true]]);
+        $result = $this->decode($this->app($config, $sieve)->handle(
+            $this->toolCall('list_rules', ['names_only' => true])
+        ));
+        self::assertFalse($result['result']['isError']);
+        self::assertSame(['roundcube'], $result['result']['structuredContent']['script_names']);
+        self::assertSame(1, $sieve->inventoryReads);
+        self::assertSame(0, $sieve->reads);
+        self::assertTrue($sieve->closed);
+    }
+
     private function app(?Config $config = null, ?FakeSieve $sieve = null): Application
     {
         $config ??= TestConfig::config();

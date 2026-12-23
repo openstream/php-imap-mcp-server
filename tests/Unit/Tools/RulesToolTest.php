@@ -50,6 +50,21 @@ final class RulesToolTest extends TestCase
         self::assertSame([], $this->sieve->activations);
     }
 
+    public function testNamesOnlyDoesNotReadSourceCheckSyntaxOrWriteAnything(): void
+    {
+        $this->sieve->scripts['roundcube'] = 'keep; # private-source';
+        $result = $this->tool('list_rules')->call(['names_only' => true]);
+        self::assertFalse($result->isError);
+        self::assertSame(['roundcube'], $result->structured['script_names'] ?? null);
+        self::assertSame('roundcube', $result->structured['active'] ?? null);
+        self::assertSame(1, $this->sieve->inventoryReads);
+        self::assertSame(0, $this->sieve->reads);
+        self::assertStringNotContainsString('private-source', $result->text);
+        self::assertSame([], $this->sieve->checked);
+        self::assertSame([], $this->sieve->puts);
+        self::assertSame([], $this->sieve->activations);
+    }
+
     public function testPreviewChecksSyntaxButDoesNotWriteAndRunsOriginalFirst(): void
     {
         $preview = $this->prepare();
