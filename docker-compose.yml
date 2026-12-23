@@ -16,3 +16,4 @@ services:
     build: docker/dovecot
     ports:
       - "127.0.0.1:3994:993" # IMAPS
+      - "127.0.0.1:4191:4190" # ManageSieve, isolated test account only

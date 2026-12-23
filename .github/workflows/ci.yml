@@ -79,6 +79,14 @@ jobs:
         run: composer test:integration
         env:
           IMAP_TEST_PORT: "3994"
+      - name: Export public ManageSieve test CA
+        run: docker compose cp dovecot:/etc/ssl/certs/mcp-test.pem "$RUNNER_TEMP/sieve-test.pem"
+      - name: ManageSieve TLS and rule integration tests
+        run: vendor/bin/phpunit --testsuite integration --filter ManageSieveTest
+        env:
+          SIEVE_TEST_PORT: "4191"
+          SIEVE_TEST_CA: ${{ runner.temp }}/sieve-test.pem
+          SIEVE_TEST_REQUIRED: "1"
       - if: failure()
         run: docker compose logs
 

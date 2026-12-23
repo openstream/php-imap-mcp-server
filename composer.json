@@ -23,6 +23,7 @@
         "ext-openssl": "*",
         "ext-sodium": "*",
         "egulias/email-validator": "^4.0",
+        "pear/net_sieve": "^1.5",
         "symfony/mailer": "^6.4",
         "symfony/mime": "^6.4",
         "webklex/php-imap": "^6.2"

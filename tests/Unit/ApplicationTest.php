@@ -14,6 +14,7 @@ use Cartwright\ImapMcp\Mail\MailException;
 use Cartwright\ImapMcp\Mcp\Server;
 use Cartwright\ImapMcp\Policy\ToolPolicy;
 use Cartwright\ImapMcp\Tests\Support\FakeMailbox;
+use Cartwright\ImapMcp\Tests\Support\FakeSieve;
 use Cartwright\ImapMcp\Tests\Support\MailFixtures;
 use Cartwright\ImapMcp\Tests\Support\MemoryAuditLogger;
 use Cartwright\ImapMcp\Tests\Support\TempDirectory;
@@ -163,7 +164,28 @@ final class ApplicationTest extends TestCase
         self::assertSame([], $this->dir->glob('var/lockout/*.json'), 'a bad token does not count towards a lockout');
     }
 
-    private function app(?Config $config = null): Application
+    public function testRulesUseTheAuthenticatedToolPathAndNeverAuditScriptContents(): void
+    {
+        $sieve = new FakeSieve();
+        $sieve->scripts['roundcube'] = 'keep; # private-rule-details';
+        $config = TestConfig::config(['tools' => ['list_rules' => true]]);
+        $result = $this->decode($this->app($config, $sieve)->handle($this->toolCall('list_rules', [])));
+        self::assertFalse($result['result']['isError']);
+        self::assertTrue($sieve->closed);
+        self::assertGreaterThan(0, $sieve->reads);
+        self::assertStringNotContainsString('private-rule-details', serialize($this->audit->events('tools/call')));
+    }
+
+    public function testRulesCannotConnectWithoutOauthAuthentication(): void
+    {
+        $sieve = new FakeSieve();
+        $config = TestConfig::config(['tools' => ['list_rules' => true]]);
+        $response = $this->app($config, $sieve)->handle($this->toolCall('list_rules', [], null));
+        self::assertSame(401, $response->status);
+        self::assertSame(0, $sieve->reads);
+    }
+
+    private function app(?Config $config = null, ?FakeSieve $sieve = null): Application
     {
         $config ??= TestConfig::config();
 
@@ -174,6 +196,7 @@ final class ApplicationTest extends TestCase
             $this->audit,
             new Lockout($this->dir->path . '/lockout', $config->lockout),
             static fn (): FakeMailbox => $mailbox,
+            sieveFactory: $sieve === null ? null : static fn (): FakeSieve => $sieve,
         );
     }
 

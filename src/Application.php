@@ -40,6 +40,11 @@ use Cartwright\ImapMcp\Tools\SaveDraftTool;
 use Cartwright\ImapMcp\Tools\SearchEmailsTool;
 use Cartwright\ImapMcp\Tools\Tool;
 use Cartwright\ImapMcp\Tools\ToolRegistry;
+use Cartwright\ImapMcp\Tools\RulesTool;
+use Cartwright\ImapMcp\Mail\Sieve\NetSieveClient;
+use Cartwright\ImapMcp\Mail\Sieve\SieveClient;
+use Cartwright\ImapMcp\Mail\Sieve\RuleService;
+use Cartwright\ImapMcp\Mail\Sieve\RuleStorage;
 use Closure;
 use Throwable;
 
@@ -57,9 +62,12 @@ final class Application
     /** @var Closure(Account): Mailbox */
     private readonly Closure $mailboxFactory;
     private readonly IdStore $ids;
+    /** @var Closure(Account): SieveClient */
+    private readonly Closure $sieveFactory;
 
     /**
      * @param (Closure(Account): Mailbox)|null $mailboxFactory injectable for tests; defaults to IMAP
+     * @param (Closure(Account): SieveClient)|null $sieveFactory injectable for tests; lazy verified TLS client
      */
     public function __construct(
         private readonly Config $config,
@@ -67,11 +75,14 @@ final class Application
         private readonly Lockout $lockout,
         ?Closure $mailboxFactory = null,
         ?IdStore $ids = null,
+        ?Closure $sieveFactory = null,
     ) {
         $timeout = $config->runtime->imapTimeoutSec;
         $this->mailboxFactory = $mailboxFactory
             ?? static fn (Account $account): Mailbox => new ImapMailbox($account, $timeout);
         $this->ids = $ids ?? new IdStore($config->runtime->oauthDir());
+        $this->sieveFactory = $sieveFactory
+            ?? static fn (Account $account): SieveClient => new NetSieveClient($account);
     }
 
     public static function fromConfig(Config $config): self
@@ -119,11 +130,14 @@ final class Application
         $deadline = Deadline::in($this->config->runtime->requestBudgetSec);
         // Connects only when a tool uses it; disconnects at the end of the request (SPEC.md 4).
         $mailbox = ($this->mailboxFactory)($account);
+        $sieve = ($this->sieveFactory)($account);
         try {
-            $tools = new ToolRegistry($this->config->tools->filter($this->tools($principal, $mailbox, $deadline)));
+            $availableTools = $this->tools($principal, $mailbox, $sieve, $deadline);
+            $tools = new ToolRegistry($this->config->tools->filter($availableTools));
 
             return (new Server($tools, $audit))->handle($request);
         } finally {
+            $sieve->close();
             $mailbox->close();
         }
     }
@@ -218,7 +232,7 @@ final class Application
      *
      * @return list<Tool>
      */
-    private function tools(Principal $principal, Mailbox $mailbox, Deadline $deadline): array
+    private function tools(Principal $principal, Mailbox $mailbox, SieveClient $sieve, Deadline $deadline): array
     {
         $account = $principal->account;
         $outgoing = new OutgoingMail(
@@ -228,6 +242,14 @@ final class Application
             new SendQueue($this->config->runtime->storageDir . '/outbox'),
             new SmtpSender(),
             $account->email . "\n" . $principal->clientId . "\n" . $principal->grantId,
+        );
+        $rules = new RuleService(
+            $sieve,
+            $mailbox,
+            $this->config->policy,
+            new RuleStorage($this->config->runtime->storageDir . '/rules'),
+            $account->email . "\n" . $principal->clientId . "\n" . $principal->grantId,
+            $account->email,
         );
         $policy = $this->config->policy;
         $timezone = $this->config->runtime->timezone;
@@ -239,6 +261,9 @@ final class Application
             new SaveDraftTool($mailbox, $account, $policy, $timezone),
             new OutgoingMailTool($outgoing, false),
             new OutgoingMailTool($outgoing, true),
+            new RulesTool($rules, 'list_rules'),
+            new RulesTool($rules, 'preview_rule'),
+            new RulesTool($rules, 'create_rule'),
         ];
     }
 

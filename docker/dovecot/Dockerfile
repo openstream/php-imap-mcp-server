@@ -9,7 +9,7 @@ FROM debian:bookworm-slim
 
 RUN export DEBIAN_FRONTEND=noninteractive \
     && apt-get update \
-    && apt-get install -y --no-install-recommends dovecot-imapd ssl-cert \
+    && apt-get install -y --no-install-recommends dovecot-imapd dovecot-managesieved dovecot-sieve ssl-cert openssl \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --uid 5000 --user-group --home-dir /home/vmail --create-home vmail \
@@ -18,5 +18,12 @@ RUN useradd --uid 5000 --user-group --home-dir /home/vmail --create-home vmail \
     && chown root:dovecot /etc/dovecot/users && chmod 640 /etc/dovecot/users
 
 COPY local.conf /etc/dovecot/local.conf
-EXPOSE 993
+# Isolated test identity only. The public certificate is explicitly trusted by the integration client;
+# peer and hostname verification remain enabled. This key is never copied out or used in production.
+RUN openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+    -subj '/CN=mail.example.net' -addext 'subjectAltName=DNS:mail.example.net' \
+    -addext 'basicConstraints=critical,CA:TRUE' \
+    -keyout /etc/ssl/private/mcp-test.key -out /etc/ssl/certs/mcp-test.pem \
+    && chmod 600 /etc/ssl/private/mcp-test.key
+EXPOSE 993 4190
 CMD ["dovecot", "-F"]

@@ -63,6 +63,9 @@ return [
         // SMTP requires both tools and explicit approval in the client. Disabled until configured.
         'prepare_email' => false,
         'send_email' => false,
+        'list_rules' => false,
+        'preview_rule' => false,
+        'create_rule' => false,
         'set_flags' => false,
         'move_email' => false,
     ],

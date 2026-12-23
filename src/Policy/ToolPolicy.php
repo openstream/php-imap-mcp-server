@@ -22,6 +22,9 @@ final class ToolPolicy
         'save_draft' => true,
         'prepare_email' => false,
         'send_email' => false,
+        'list_rules' => false,
+        'preview_rule' => false,
+        'create_rule' => false,
         'set_flags' => false,
         'move_email' => false,
     ];
