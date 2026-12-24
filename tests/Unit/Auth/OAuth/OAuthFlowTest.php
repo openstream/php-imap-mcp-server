@@ -385,7 +385,7 @@ final class OAuthFlowTest extends TestCase
 
         $failed = $this->submitLogin($page, 'wrong-password', $config);
         self::assertSame(400, $failed->status);
-        self::assertStringContainsString('メールアドレスまたはパスワードが正しくありません', $failed->body);
+        self::assertStringContainsString('Email address or password is incorrect.', $failed->body);
         self::assertStringContainsString(
             'value="' . TestConfig::EMAIL . '"',
             $failed->body,
@@ -407,7 +407,7 @@ final class OAuthFlowTest extends TestCase
         $response = $this->submitLogin($page, TestConfig::PASSWORD, null, 'someone@other.example');
 
         self::assertSame(400, $response->status);
-        self::assertStringContainsString('このメールアドレスではログインできません', $response->body);
+        self::assertStringContainsString('This email address cannot sign in here.', $response->body);
         self::assertSame([], $this->accounts, 'the IMAP server is not even asked');
     }
 
@@ -424,11 +424,25 @@ final class OAuthFlowTest extends TestCase
         self::assertSame(302, $this->submitLogin($page, origin: self::OWN_ORIGIN)->status);
     }
 
-    public function testLoginPageShowsGermanLabelsAndExplicitConsent(): void
+    public function testLoginPageIsEnglishByDefaultWithExplicitConsent(): void
     {
         $page = $this->app()->handle($this->get('/mcp/authorize', $this->authorizeQuery(TestConfig::pkce())));
         self::assertSame(200, $page->status);
+        self::assertStringContainsString('lang="en"', $page->body);
+        self::assertStringContainsString('Sign in and allow', $page->body);
+        self::assertStringContainsString('after you explicitly confirm a complete preview', $page->body);
+    }
+
+    public function testLoginPageFollowsTheBrowserLanguageInSwissGerman(): void
+    {
+        $page = $this->app()->handle($this->get(
+            '/mcp/authorize',
+            $this->authorizeQuery(TestConfig::pkce()),
+            headers: ['Accept-Language' => 'de-CH,de;q=0.9,en;q=0.8'],
+        ));
+        self::assertSame(200, $page->status);
         self::assertStringContainsString('lang="de"', $page->body);
+        self::assertStringNotContainsString('ß', $page->body, 'Swiss spelling');
         self::assertStringContainsString('E-Mail-Adresse', $page->body);
         self::assertStringContainsString('Anmelden und erlauben', $page->body);
         self::assertStringContainsString('nach deiner ausdrücklichen Bestätigung', $page->body);
@@ -449,7 +463,7 @@ final class OAuthFlowTest extends TestCase
         foreach (["secret\rA1 LOGOUT", "secret\x00", "secret\x7f"] as $password) {
             $response = $this->submitLogin($page, $password);
             self::assertSame(400, $response->status);
-            self::assertStringContainsString('このメールアドレスではログインできません', $response->body);
+            self::assertStringContainsString('This email address cannot sign in here.', $response->body);
         }
         self::assertSame([], $this->accounts, 'the IMAP server is not even asked');
     }
@@ -531,7 +545,7 @@ final class OAuthFlowTest extends TestCase
             'password' => TestConfig::PASSWORD,
         ], ['Cookie' => 'pim_login=c'], self::BROWSER_IP));
         self::assertSame(400, $login->status);
-        self::assertStringContainsString('有効期限が切れました', $login->body);
+        self::assertStringContainsString('The sign-in has expired.', $login->body);
     }
 
     public function testRemovedClientLosesAccessAtOnce(): void

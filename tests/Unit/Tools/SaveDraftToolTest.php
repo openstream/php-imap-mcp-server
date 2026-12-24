@@ -417,6 +417,7 @@ final class SaveDraftToolTest extends TestCase
             new Account('default', 'test@example.com', 'x', 'imap.example.com', 993, 'ssl', '山田 太郎', $draftsFolder),
             $policy ?? new MailPolicy(),
             new DateTimeZone('Asia/Tokyo'),
+            'ja',
         );
     }
 

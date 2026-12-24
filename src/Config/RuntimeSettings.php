@@ -11,6 +11,7 @@ use DateTimeZone;
  */
 final class RuntimeSettings
 {
+    public const LANGUAGES = ['en', 'de', 'ja'];
     public const LOG_LEVELS = ['debug', 'info', 'warning', 'error'];
 
     public function __construct(
@@ -20,6 +21,8 @@ final class RuntimeSettings
         /** Holds logs/ (audit log) and lockout/; must be outside public_html. */
         public readonly string $storageDir,
         public readonly string $logLevel,
+        /** Language of server-written texts (reply quote header) and the login page's fallback. */
+        public readonly string $language = 'en',
     ) {
     }
 

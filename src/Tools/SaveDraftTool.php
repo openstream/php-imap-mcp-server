@@ -47,6 +47,8 @@ final class SaveDraftTool implements Tool
         private readonly Account $account,
         private readonly MailPolicy $policy,
         private readonly DateTimeZone $timezone,
+        /** runtime.language: the reply quote's header line. */
+        private readonly string $language = 'en',
     ) {
     }
 
@@ -202,6 +204,7 @@ final class SaveDraftTool implements Tool
                         $original->date,
                         $original->from,
                         $this->timezone,
+                        $this->language,
                     );
                     if ($withQuote !== null) {
                         $body = $withQuote;

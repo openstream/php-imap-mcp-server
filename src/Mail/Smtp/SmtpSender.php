@@ -11,12 +11,12 @@ use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\RawMessage;
 
-/** Fixed provider endpoint: tool arguments cannot change host, sender or TLS settings. */
+/** Configured endpoint (auth.oauth.smtp): tool arguments cannot change host, sender or TLS settings. */
 final class SmtpSender implements Sender
 {
     public function transport(Account $account): EsmtpTransport
     {
-        $transport = new EsmtpTransport('mail.example.net', 465, true);
+        $transport = new EsmtpTransport($account->smtpHost, $account->smtpPort, true);
         $transport->setUsername($account->email);
         $transport->setPassword($account->password());
         $stream = $transport->getStream();
@@ -25,7 +25,7 @@ final class SmtpSender implements Sender
             $stream->setStreamOptions(['ssl' => [
                 'verify_peer' => true,
                 'verify_peer_name' => true,
-                'peer_name' => 'mail.example.net',
+                'peer_name' => $account->smtpHost,
                 'allow_self_signed' => false,
             ]]);
         }

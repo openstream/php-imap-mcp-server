@@ -48,7 +48,7 @@ final class ConfigParserTest extends TestCase
         self::assertSame(50, $config->policy->searchLimitMax);
         self::assertSame(20000, $config->policy->bodyMaxChars);
         self::assertTrue($config->policy->denyMoveToTrash);
-        self::assertSame('Asia/Tokyo', $config->runtime->timezone->getName());
+        self::assertSame('UTC', $config->runtime->timezone->getName());
         self::assertSame('/home/u/php-imap-mcp/var', $config->runtime->storageDir);
         self::assertSame('/home/u/php-imap-mcp/var/logs', $config->runtime->auditLogDir());
         self::assertSame('/home/u/php-imap-mcp/var/oauth', $config->runtime->oauthDir());

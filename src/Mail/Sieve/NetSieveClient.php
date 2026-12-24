@@ -21,12 +21,12 @@ final class NetSieveClient implements SieveClient
     }
 
     /** @return array{ssl: array<string, bool|int|string>} */
-    public static function tlsOptions(): array
+    public static function tlsOptions(string $peerName): array
     {
         return ['ssl' => [
             'verify_peer' => true,
             'verify_peer_name' => true,
-            'peer_name' => 'mail.example.net',
+            'peer_name' => $peerName,
             'allow_self_signed' => false,
             'SNI_enabled' => true,
             'crypto_method' => STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
@@ -129,10 +129,12 @@ final class NetSieveClient implements SieveClient
         if ($this->connection !== null) {
             return $this->connection;
         }
-        $client = $this->factory === null ? new PinnedNetSieve() : ($this->factory)();
+        $host = $this->account->sieveHost;
+        $port = $this->account->sievePort;
+        $client = $this->factory === null ? new PinnedNetSieve($host, $port) : ($this->factory)();
         $client->setDebug(false);
         try {
-            if ($client->connect('mail.example.net', 4190, self::tlsOptions(), true) !== true) {
+            if ($client->connect($host, $port, self::tlsOptions($host), true) !== true) {
                 throw new RuntimeException('Verified STARTTLS connection failed.');
             }
             // Never let the library choose a method or authenticate before mandatory verified STARTTLS.

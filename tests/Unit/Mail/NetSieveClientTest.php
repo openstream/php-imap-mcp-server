@@ -19,7 +19,7 @@ final class NetSieveClientTest extends TestCase
     {
         $driver = $this->driver();
         $driver->expects(self::once())->method('connect')
-            ->with('mail.example.net', 4190, NetSieveClient::tlsOptions(), true)->willReturn(true);
+            ->with('mail.example.net', 4190, NetSieveClient::tlsOptions('mail.example.net'), true)->willReturn(true);
         $driver->expects(self::once())->method('login')->with('test@example.com', 'fake-password', 'PLAIN')
             ->willReturn(true);
         $driver->expects(self::once())->method('listScripts')
@@ -49,7 +49,7 @@ final class NetSieveClientTest extends TestCase
     {
         $driver = $this->driver();
         $driver->expects(self::once())->method('connect')
-            ->with('mail.example.net', 4190, NetSieveClient::tlsOptions(), true)->willReturn(true);
+            ->with('mail.example.net', 4190, NetSieveClient::tlsOptions('mail.example.net'), true)->willReturn(true);
         $driver->expects(self::once())->method('login')->with('test@example.com', 'fake-password', 'PLAIN')
             ->willReturn(true);
         $driver->method('listScripts')->willReturnCallback(static function (?string &$active = null): array {
@@ -96,7 +96,7 @@ final class NetSieveClientTest extends TestCase
 
     public function testPinnedDriverRefusesOtherHostsAndPlaintextBeforeConnecting(): void
     {
-        $driver = new PinnedNetSieve();
+        $driver = new PinnedNetSieve('mail.example.net', 4190);
         self::assertInstanceOf(PEAR_Error::class, $driver->connect('untrusted.example', 4190));
         self::assertInstanceOf(PEAR_Error::class, $driver->connect('mail.example.net', 4190, null, false));
         self::assertInstanceOf(PEAR_Error::class, $driver->connect('mail.example.net', 2000));
@@ -104,7 +104,7 @@ final class NetSieveClientTest extends TestCase
 
     public function testTlsOptionsEnforceHostnameChainAndCurrentTlsVersions(): void
     {
-        $options = NetSieveClient::tlsOptions()['ssl'];
+        $options = NetSieveClient::tlsOptions('mail.example.net')['ssl'];
         self::assertTrue($options['verify_peer']);
         self::assertTrue($options['verify_peer_name']);
         self::assertFalse($options['allow_self_signed']);

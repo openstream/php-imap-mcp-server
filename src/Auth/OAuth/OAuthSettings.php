@@ -36,6 +36,12 @@ final class OAuthSettings
         public readonly ?string $draftsFolder = null,
         public readonly ?string $sentFolder = null,
         public readonly array $allowedEmails = [],
+        /** null = the IMAP host. */
+        public readonly ?string $smtpHost = null,
+        public readonly int $smtpPort = 465,
+        /** null = the IMAP host. */
+        public readonly ?string $sieveHost = null,
+        public readonly int $sievePort = 4190,
     ) {
     }
 
@@ -144,6 +150,10 @@ final class OAuthSettings
             null,
             $this->draftsFolder,
             $this->sentFolder,
+            $this->smtpHost,
+            $this->smtpPort,
+            $this->sieveHost,
+            $this->sievePort,
         );
     }
 

@@ -11,6 +11,11 @@ namespace Cartwright\ImapMcp\Auth;
  */
 final class Account
 {
+    /** SMTP host (implicit TLS); defaults to the IMAP host. */
+    public readonly string $smtpHost;
+    /** ManageSieve host (mandatory STARTTLS); defaults to the IMAP host. */
+    public readonly string $sieveHost;
+
     public function __construct(
         public readonly string $id,
         public readonly string $email,
@@ -24,7 +29,13 @@ final class Account
         public readonly ?string $draftsFolder = null,
         /** Sent folder name; null means detect it from the special-use flags. */
         public readonly ?string $sentFolder = null,
+        ?string $smtpHost = null,
+        public readonly int $smtpPort = 465,
+        ?string $sieveHost = null,
+        public readonly int $sievePort = 4190,
     ) {
+        $this->smtpHost = $smtpHost ?? $imapHost;
+        $this->sieveHost = $sieveHost ?? $imapHost;
     }
 
     public function password(): string

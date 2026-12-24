@@ -25,6 +25,7 @@ final class ReplyQuoteTest extends TestCase
             new DateTimeImmutable('2026-11-19T01:51:00+00:00'),
             [new Address('taro@example.com', '山田 太郎')],
             new DateTimeZone('Asia/Tokyo'),
+            'ja',
         );
 
         self::assertSame(
@@ -122,12 +123,45 @@ final class ReplyQuoteTest extends TestCase
     #[DataProvider('headers')]
     public function testHeader(?DateTimeImmutable $date, array $from, ?string $expected): void
     {
-        self::assertSame($expected, ReplyQuote::header($date, $from, new DateTimeZone('Asia/Tokyo')));
+        self::assertSame($expected, ReplyQuote::header($date, $from, new DateTimeZone('Asia/Tokyo'), 'ja'));
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function languages(): iterable
+    {
+        yield 'english' => [
+            'en',
+            'On Mon, Nov 16, 2026 at 12:05 AM Hanna Muster <hanna@example.com> wrote:',
+            '[truncated]',
+        ];
+        yield 'swiss german' => [
+            'de',
+            'Am Mo., 16. Nov. 2026 um 0:05 Uhr schrieb Hanna Muster <hanna@example.com>:',
+            '[gekürzt]',
+        ];
+    }
+
+    #[DataProvider('languages')]
+    public function testHeaderAndMarkFollowTheConfiguredLanguage(string $language, string $header, string $mark): void
+    {
+        $date = new DateTimeImmutable('2026-11-15T23:05:00+00:00');
+        $from = [new Address('hanna@example.com', 'Hanna Muster')];
+        $zurich = new DateTimeZone('Europe/Zurich');
+
+        self::assertSame($header, ReplyQuote::header($date, $from, $zurich, $language));
+        self::assertSame(ReplyQuote::truncatedMark($language), $mark);
+        $quoted = (string) ReplyQuote::apply('Ok', 'Text', true, $date, $from, $zurich, $language);
+        self::assertStringEndsWith("> Text\n" . $mark . "\n", $quoted);
+        $senderOnly = ReplyQuote::header(null, [new Address('hanna@example.com')], $zurich, $language);
+        self::assertSame('hanna@example.com ' . ($language === 'de' ? 'schrieb:' : 'wrote:'), $senderOnly);
+        self::assertStringNotContainsString('ß', $header);
     }
 
     public function testWithoutAHeaderLineTheQuoteFollowsTheReply(): void
     {
-        $body = ReplyQuote::apply('返信', '元', false, null, [], new DateTimeZone('Asia/Tokyo'));
+        $body = ReplyQuote::apply('返信', '元', false, null, [], new DateTimeZone('Asia/Tokyo'), 'ja');
 
         self::assertSame("返信\n\n> 元\n", $body);
     }
@@ -141,6 +175,7 @@ final class ReplyQuoteTest extends TestCase
             new DateTimeImmutable('2026-11-09T01:15:00+00:00'),
             [new Address('hanako@example.com', '佐藤 花子')],
             new DateTimeZone('Asia/Tokyo'),
+            'ja',
         );
         self::assertNotNull($body);
 

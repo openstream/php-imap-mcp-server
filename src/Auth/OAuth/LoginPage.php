@@ -16,48 +16,42 @@ final class LoginPage
      * @param string $redirectOrigin where the browser goes after login (allowed by form-action)
      */
     public static function form(
+        LoginText $text,
         string $clientName,
         string $redirectHost,
         string $redirectOrigin,
         string $request,
         string $email = '',
-        ?string $error = null,
+        ?string $errorKey = null,
         int $status = 200,
     ): Response {
-        $body = sprintf(
-            '<h1>Mit deinem E-Mail-Konto anmelden</h1>'
-            . '<p><strong>%s</strong> möchte auf dein Postfach zugreifen. '
-            . 'Nach der Anmeldung kehrst du zu <strong>%s</strong> zurück.</p>'
-            . '%s'
+        $body = '<h1>' . self::e($text->get('heading')) . '</h1>'
+            . '<p>' . sprintf(
+                self::e($text->get('intro')),
+                '<strong>' . self::e($clientName) . '</strong>',
+                '<strong>' . self::e($redirectHost) . '</strong>',
+            ) . '</p>'
+            . ($errorKey === null ? '' : '<p class="error" role="alert">' . self::e($text->get($errorKey)) . '</p>')
             . '<form method="post" autocomplete="on">'
-            . '<input type="hidden" name="request" value="%s">'
-            . '<label>E-Mail-Adresse<input type="email" name="email" value="%s" '
-            . 'required autocomplete="username"></label>'
-            . '<label>Passwort<input type="password" name="password" required autocomplete="current-password"></label>'
-            . '<button type="submit">Anmelden und erlauben</button>'
+            . '<input type="hidden" name="request" value="' . self::e($request) . '">'
+            . '<label>' . self::e($text->get('email')) . '<input type="email" name="email" value="' . self::e($email)
+            . '" required autocomplete="username"></label>'
+            . '<label>' . self::e($text->get('password'))
+            . '<input type="password" name="password" required autocomplete="current-password"></label>'
+            . '<button type="submit">' . self::e($text->get('submit')) . '</button>'
             . '</form>'
-            . '<p class="note">Dein Passwort wird zur Anmeldung beim Mailserver verwendet '
-            . 'und nicht im Klartext an %s weitergegeben. '
-            . 'Je nach Freigabe kann die App E-Mails lesen und Entwürfe erstellen. '
-            . 'Ist der Versand freigeschaltet, darf sie nach deiner ausdrücklichen Bestätigung '
-            . 'einer vollständigen Vorschau auch E-Mails senden.</p>',
-            self::e($clientName),
-            self::e($redirectHost),
-            $error === null ? '' : '<p class="error" role="alert">' . self::e($error) . '</p>',
-            self::e($request),
-            self::e($email),
-            self::e($clientName),
-        );
+            . '<p class="note">' . self::e($text->get('note', $clientName)) . '</p>';
 
-        return Response::html($status, self::page('Anmeldung', $body), self::headers($redirectOrigin));
+        return Response::html($status, self::page($text, $text->get('title'), $body), self::headers($redirectOrigin));
     }
 
-    public static function error(string $message, int $status = 400): Response
+    public static function error(LoginText $text, string $messageKey, int $status = 400): Response
     {
-        $body = '<h1>Anmeldung nicht möglich</h1><p class="error">' . self::e($message) . '</p>'
-            . '<p>Kehre zur anfragenden App zurück und starte die Anmeldung erneut.</p>';
+        $body = '<h1>' . self::e($text->get('error_heading')) . '</h1>'
+            . '<p class="error">' . self::e($text->get($messageKey)) . '</p>'
+            . '<p>' . self::e($text->get('error_retry')) . '</p>';
 
-        return Response::html($status, self::page('Fehler', $body), self::headers(null));
+        return Response::html($status, self::page($text, $text->get('error_title'), $body), self::headers(null));
     }
 
     /**
@@ -78,9 +72,9 @@ final class LoginPage
         ];
     }
 
-    private static function page(string $title, string $body): string
+    private static function page(LoginText $text, string $title, string $body): string
     {
-        return '<!doctype html><html lang="de"><head><meta charset="utf-8">'
+        return '<!doctype html><html lang="' . $text->language . '"><head><meta charset="utf-8">'
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex">'
             . '<title>' . self::e($title) . ' - php-imap-mcp</title><style>'

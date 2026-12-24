@@ -30,13 +30,16 @@ final class ConfigParser
     private const AUTH_KEYS = ['oauth', 'allowed_ips', 'allowed_origins', 'lockout'];
     private const OAUTH_KEYS = [
         'resource', 'key', 'imap', 'allowed_email_domains', 'allowed_emails',
-        'access_ttl_sec', 'refresh_ttl_days', 'clients', 'folders',
+        'access_ttl_sec', 'refresh_ttl_days', 'clients', 'folders', 'smtp', 'sieve',
     ];
+    private const SERVER_KEYS = ['host', 'port'];
     private const CLIENT_KEYS = ['id', 'secret_hash', 'redirect_uris', 'name', 'any_source_ip'];
     private const DOMAIN_PATTERN = '/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/';
     private const LOCKOUT_KEYS = ['max_failures', 'window_sec', 'ban_sec'];
     private const POLICY_KEYS = ['allowed_folders', 'search_limit_max', 'body_max_chars', 'deny_move_to_trash'];
-    private const RUNTIME_KEYS = ['timezone', 'imap_timeout_sec', 'request_budget_sec', 'storage_dir', 'log_level'];
+    private const RUNTIME_KEYS = [
+        'timezone', 'imap_timeout_sec', 'request_budget_sec', 'storage_dir', 'log_level', 'language',
+    ];
 
     /** @var list<string> */
     private array $errors = [];
@@ -179,6 +182,15 @@ final class ConfigParser
         $this->checkKeys($folders, self::FOLDER_KEYS, $p . 'folders.');
         $drafts = $this->optionalString($folders, 'drafts', $p . 'folders.');
         $sent = $this->optionalString($folders, 'sent', $p . 'folders.');
+        // SMTP (implicit TLS) and ManageSieve (STARTTLS) use the same credentials; by default the IMAP host.
+        $smtp = $this->section($raw, 'smtp', $p);
+        $this->checkKeys($smtp, self::SERVER_KEYS, $p . 'smtp.');
+        $smtpHost = $this->optionalString($smtp, 'host', $p . 'smtp.');
+        $smtpPort = $this->int($smtp, 'port', 465, 1, 65535, $p . 'smtp.');
+        $sieve = $this->section($raw, 'sieve', $p);
+        $this->checkKeys($sieve, self::SERVER_KEYS, $p . 'sieve.');
+        $sieveHost = $this->optionalString($sieve, 'host', $p . 'sieve.');
+        $sievePort = $this->int($sieve, 'port', 4190, 1, 65535, $p . 'sieve.');
 
         if (
             count($this->errors) > $errors || !is_string($resource) || !is_string($binaryKey) || !is_string($host)
@@ -203,6 +215,10 @@ final class ConfigParser
             $drafts,
             $sent,
             $emails,
+            $smtpHost,
+            $smtpPort,
+            $sieveHost,
+            $sievePort,
         );
     }
 
@@ -429,15 +445,15 @@ final class ConfigParser
     private function runtime(array $raw): ?RuntimeSettings
     {
         $this->checkKeys($raw, self::RUNTIME_KEYS, 'runtime.');
-        $timezone = new DateTimeZone('Asia/Tokyo');
-        $tzName = $raw['timezone'] ?? 'Asia/Tokyo';
+        $timezone = new DateTimeZone('UTC');
+        $tzName = $raw['timezone'] ?? 'UTC';
         try {
             if (!is_string($tzName)) {
                 throw new Exception();
             }
             $timezone = new DateTimeZone($tzName);
         } catch (Exception) {
-            $this->errors[] = 'runtime.timezone must be a timezone name such as Asia/Tokyo';
+            $this->errors[] = 'runtime.timezone must be a timezone name such as Europe/Zurich';
         }
         $storage = $raw['storage_dir'] ?? $this->baseDir . '/var';
         if (!is_string($storage) || $storage === '') {
@@ -452,6 +468,11 @@ final class ConfigParser
             $this->errors[] = 'runtime.log_level must be one of ' . implode(', ', RuntimeSettings::LOG_LEVELS);
             $logLevel = 'info';
         }
+        $language = $raw['language'] ?? 'en';
+        if (!is_string($language) || !in_array($language, RuntimeSettings::LANGUAGES, true)) {
+            $this->errors[] = 'runtime.language must be one of ' . implode(', ', RuntimeSettings::LANGUAGES);
+            $language = 'en';
+        }
 
         return new RuntimeSettings(
             $timezone,
@@ -459,6 +480,7 @@ final class ConfigParser
             $this->int($raw, 'request_budget_sec', 25, 1, 300, 'runtime.'),
             rtrim($storage, '/\\'),
             $logLevel,
+            $language,
         );
     }
 

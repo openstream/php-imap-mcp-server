@@ -17,6 +17,7 @@ use Cartwright\ImapMcp\Auth\OAuth\AuthorizeEndpoint;
 use Cartwright\ImapMcp\Auth\OAuth\CredentialVerifier;
 use Cartwright\ImapMcp\Auth\OAuth\IdStore;
 use Cartwright\ImapMcp\Auth\OAuth\LoginPage;
+use Cartwright\ImapMcp\Auth\OAuth\LoginText;
 use Cartwright\ImapMcp\Auth\OAuth\Metadata;
 use Cartwright\ImapMcp\Auth\OAuth\OAuthSettings;
 use Cartwright\ImapMcp\Auth\OAuth\Sealer;
@@ -107,7 +108,11 @@ final class Application
         // arrives, the secret has already been sent, and a refusal makes the mistake visible (SPEC.md 7).
         if (!$request->secure && $oauth->requiresHttps()) {
             return $route === self::ROUTE_AUTHORIZE
-                ? LoginPage::error('HTTPS（https://）で開いてください。', 403)
+                ? LoginPage::error(
+                    LoginText::forRequest($this->config->runtime->language, $request->header('Accept-Language')),
+                    'https_required',
+                    403,
+                )
                 : Response::json(403, [
                     'jsonrpc' => '2.0',
                     'error' => ['code' => ErrorCode::INVALID_REQUEST, 'message' => 'HTTPS required'],
@@ -176,7 +181,15 @@ final class Application
         $verifier = new CredentialVerifier($this->mailboxFactory);
         // The login page is opened by the user's browser from anywhere: no IP restriction, its own defences.
         if ($route === self::ROUTE_AUTHORIZE) {
-            return (new AuthorizeEndpoint($oauth, $sealer, $verifier, $this->lockout, $audit))->handle($request);
+            return (new AuthorizeEndpoint(
+                $oauth,
+                $sealer,
+                $verifier,
+                $this->lockout,
+                $audit,
+                null,
+                $this->config->runtime->language,
+            ))->handle($request);
         }
         // Metadata and the token endpoint are used by the client's servers: IP restriction applies, except that
         // an any_source_ip client may reach them from anywhere. The token endpoint then serves only such a
@@ -270,7 +283,7 @@ final class Application
             new ListFoldersTool($mailbox, $policy),
             new SearchEmailsTool($mailbox, $policy, $timezone, $deadline),
             new GetEmailTool($mailbox, $policy, $timezone),
-            new SaveDraftTool($mailbox, $account, $policy, $timezone),
+            new SaveDraftTool($mailbox, $account, $policy, $timezone, $this->config->runtime->language),
             new OutgoingMailTool($outgoing, false),
             new OutgoingMailTool($outgoing, true),
             new RulesTool($rules, 'list_rules'),

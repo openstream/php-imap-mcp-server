@@ -32,7 +32,16 @@ final class ManageSieveTest extends TestCase
         }
         self::assertTrue(ctype_digit($port));
         $driver = new LocalSieveDriver((int) $port, $ca);
-        $account = new Account('test', 'test@example.com', 'test-password', '127.0.0.1', 3994, 'ssl');
+        // The fixture certificate is issued for mail.example.net; LocalSieveDriver connects to 127.0.0.1 with it.
+        $account = new Account(
+            'test',
+            'test@example.com',
+            'test-password',
+            '127.0.0.1',
+            3994,
+            'ssl',
+            sieveHost: 'mail.example.net',
+        );
         $client = new NetSieveClient($account, static fn (): LocalSieveDriver => $driver);
         $temp = new TempDirectory();
         $owned = [];
