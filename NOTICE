@@ -1,4 +1,12 @@
-php-imap-mcp
-Copyright 2026 Kazuki Aruga (Cartwright)
+php-imap-mcp-server
+Copyright 2026 openstream
+
+This product is a fork of php-imap-mcp (https://github.com/cartwright-jp/php-imap-mcp),
+Copyright 2026 Kazuki Aruga (Cartwright), licensed under the Apache License, Version 2.0.
+
+Modifications in this fork include, among others: exact mailbox restriction, SMTP sending with
+preview and confirmation, ManageSieve rule management, move_email, a per-client IP allow-list
+exception for confidential clients, an English/German login page, configurable SMTP/Sieve hosts
+and release deployment scripts. See CHANGELOG.md.
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).

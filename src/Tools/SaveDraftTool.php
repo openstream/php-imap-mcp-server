@@ -70,7 +70,7 @@ final class SaveDraftTool implements Tool
         return [
             'title' => 'Save a draft',
             'description' => 'Saves a plain-text email to the Drafts folder. It is NOT sent by this tool: '
-                . 'mail, and a person reviews and sends every draft from their mail client. To reply, pass the '
+                . 'a person reviews and sends the draft from their mail client. To reply, pass the '
                 . 'original email\'s uid (and folder and uidvalidity from search_emails): the draft is threaded, '
                 . 'and to and subject default to the sender and "Re: <subject>". With quote "full" the server '
                 . 'quotes the original email below your body ("> " on each line, under a header line with its date '

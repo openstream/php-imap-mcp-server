@@ -1,6 +1,6 @@
 {
-    "name": "cartwright-jp/php-imap-mcp",
-    "description": "Remote MCP server in PHP for reading, searching and drafting IMAP mail on shared hosting such as XServer",
+    "name": "openstream/php-imap-mcp-server",
+    "description": "Remote MCP server in PHP for one IMAP mailbox on shared hosting: read, search, draft, send, move and filter mail with built-in OAuth 2.1",
     "type": "project",
     "license": "Apache-2.0",
     "keywords": [
@@ -12,7 +12,13 @@
     ],
     "authors": [
         {
-            "name": "Kazuki Aruga (Cartwright)"
+            "name": "Kazuki Aruga (Cartwright)",
+            "role": "Original author"
+        },
+        {
+            "name": "openstream",
+            "homepage": "https://github.com/openstream",
+            "role": "Fork maintainer"
         }
     ],
     "require": {
@@ -80,5 +86,6 @@
         "cs": "Check coding style (PSR-12)",
         "cs:fix": "Fix coding style automatically",
         "check": "Run cs, stan and unit tests"
-    }
+    },
+    "homepage": "https://github.com/openstream/php-imap-mcp-server"
 }
