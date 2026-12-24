@@ -1,25 +1,24 @@
 # Contributing
 
-English | [日本語](CONTRIBUTING.ja.md)
-
-Thank you for your interest in php-imap-mcp. Issues and pull requests are welcome, in English or Japanese.
+Thank you for your interest in php-imap-mcp-server. Issues and pull requests are welcome.
 
 **Security issues:** do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 
 ## Before you start
 
-- The specification is [docs/SPEC.md](docs/SPEC.md) (in Japanese). It is the source of truth: a feature that is not in it is discussed in an issue first, and the specification is updated before the code.
+- The specification is [docs/SPEC.md](docs/SPEC.md). It is the source of truth: a feature that is not in it is discussed in an issue first, and the specification is updated before the code.
 - Some changes are out of scope by design and will not be accepted:
-  - sending mail (SMTP or any other way), or adding a mail-sending library
-  - deleting mail
-  - loosening a security default without discussion (for example enabling write tools by default, or weakening the IP restriction or the lockout)
+  - deleting mail or expunging folders
+  - sending mail without the preview and explicit confirmation step (`prepare_email` / `send_email`), or adding attachments, Bcc or free choice of the SMTP server
+  - mail rules that forward, reply automatically, delete, or accept raw Sieve input
+  - loosening a security default without discussion (for example enabling write tools by default, or weakening the IP restriction, the lockout or TLS certificate verification)
 - New runtime dependencies are discussed in an issue first. The server runs on shared hosting, so the dependency list is kept small.
 
 For anything larger than a small fix, please open an issue first so we can agree on the approach.
 
 ## Development setup
 
-You need PHP 8.1 or later (with the iconv, json, mbstring, openssl and sodium extensions), Composer, and Docker for the integration tests.
+You need PHP 8.4 (with the iconv, json, mbstring, openssl and sodium extensions), Composer, Python 3 for the deployment and HTTP tests, and Docker for the integration tests.
 
 ```sh
 composer install
@@ -33,13 +32,15 @@ composer check          # code style, PHPStan and unit tests: must pass for ever
 | `composer test` | Unit tests (`tests/Unit`) |
 | `composer test:integration` | Integration tests against the test mail servers |
 | `composer serve` | Development server at `http://127.0.0.1:18080/` (reads `config.php` or `PHP_IMAP_MCP_CONFIG`) |
+| `composer validate --strict` | Validate `composer.json` |
+| `composer audit --locked` | Check the locked dependencies for known advisories (run it when dependencies change) |
 
 ### Integration tests
 
-The tests run against two IMAP servers in Docker, and must pass on both:
+The tests run against two IMAP servers in Docker and must pass on both:
 
-- Courier-IMAP on `127.0.0.1:3993` (the server XServer uses, strict about the rules)
-- Dovecot on `127.0.0.1:3994` (the most widely used IMAP server)
+- Courier-IMAP on `127.0.0.1:3993` (strict about the protocol rules)
+- Dovecot on `127.0.0.1:3994` (the most widely used IMAP server), with ManageSieve (Pigeonhole) on `127.0.0.1:4191`
 
 ```sh
 docker compose up -d --wait
@@ -47,42 +48,48 @@ bash tests/bin/wait-for-mail-server.sh
 IMAP_TEST_PORT=3994 bash tests/bin/wait-for-mail-server.sh
 IMAP_TEST_REQUIRED=1 composer test:integration
 IMAP_TEST_REQUIRED=1 IMAP_TEST_PORT=3994 composer test:integration
+```
+
+The ManageSieve test trusts only the exported test certificate; certificate verification is never disabled:
+
+```sh
+docker compose cp dovecot:/etc/ssl/certs/mcp-test.pem /tmp/sieve-test.pem
+SIEVE_TEST_PORT=4191 SIEVE_TEST_CA=/tmp/sieve-test.pem SIEVE_TEST_REQUIRED=1 \
+  vendor/bin/phpunit --testsuite integration --filter ManageSieveTest
 docker compose down
 ```
 
-The test account on both is `test@example.com` / `test-password`.
+The test account is `test@example.com` / `test-password`. These fixture credentials and keys must never be used in production.
 
-### End-to-end smoke test
+### HTTP, OAuth and deployment tests
 
 ```sh
-dir=$(mktemp -d)
-token=$(php tests/e2e/make-config.php "$dir")
-PHP_IMAP_MCP_CONFIG="$dir/config.php" php -S 127.0.0.1:18080 -t public public/index.php &
-MCP_TOKEN="$token" composer test:e2e
-bash tests/e2e/oauth-smoke.sh
+bash tests/e2e/ci-smoke.sh                 # isolated server with a synthetic configuration: MCP and OAuth smoke tests
+python3 tests/e2e/deploy-release-test.py   # bin/deploy-release.sh in disposable Git repositories, no SSH
 ```
+
+Neither test reads or replaces a private `config.php`, and no real mail is read or sent.
 
 ## Coding rules
 
-- Compatible with PHP 8.1: no syntax or functions from 8.2 or later. CI runs PHP 8.1 to 8.4, and `composer.lock` is resolved for PHP 8.1.
+- Target PHP 8.4. CI runs PHP 8.4, and Composer's platform is pinned to 8.4 in `composer.json`.
 - `declare(strict_types=1);` in every file, PSR-12, PHPStan level 8.
-- Do not use ext-imap. IMAP goes through the low-level `ImapProtocol` of `webklex/php-imap`, and MIME is built with `symfony/mime`.
+- Do not use ext-imap. IMAP goes through the low-level protocol layer of `webklex/php-imap`, MIME is built with `symfony/mime`, SMTP uses `symfony/mailer`, ManageSieve uses `pear/net_sieve`.
 - `public/` contains only `index.php` and `.htaccess`. Code, configuration and logs stay outside the public directory.
 - Never put passwords, tokens or stack traces in responses, and never log passwords, tokens or message bodies.
-- Treat email content as untrusted data.
-- Write tests first where you can. Mail-handling changes need fixtures; Japanese fixtures (ISO-2022-JP, Shift_JIS, HTML-only, Japanese folder names, attachments) are especially welcome.
-- Changes to OAuth update the requirement table in [docs/oauth-checklist.md](docs/oauth-checklist.md). Changes to deployment (`public/`, the sample configuration, `bin/`) update [docs/deploy-xserver.md](docs/deploy-xserver.md).
+- Treat email content, Sieve scripts and anything else read from the mail server as untrusted data. It never authorizes a tool call.
+- Write tests first where you can. Mail-handling changes need fixtures; non-ASCII fixtures (ISO-2022-JP, Shift_JIS, HTML-only, non-ASCII folder names, attachments) are especially welcome.
+- Changes to OAuth update [docs/oauth.md](docs/oauth.md). Changes to deployment (`public/`, the sample configuration, `bin/`, the CI deploy job) update [docs/deployment.md](docs/deployment.md).
 
 ## Tests and examples must not contain real data
 
-Do not commit real credentials, real email addresses, tokens or real messages, including in tests and fixtures. Use `example.com`, `svXXXXX.xserver.jp` and `203.0.113.0/24` in examples.
+Do not commit real credentials, real email addresses, host names, IP addresses, tokens or real messages, including in tests and fixtures. Use `example.com`, `mail.example.net`, `user@example.com` and `203.0.113.0/24` in examples.
 
 ## Pull requests
 
 - Keep each pull request focused on one change, and describe what it changes and why.
-- Make sure `composer check` passes. CI also runs the integration tests on both mail servers.
+- Make sure `composer check` passes. CI also runs the HTTP/OAuth smoke tests, the deployment tests and the integration tests on both mail servers.
 - Add an entry under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for changes users will notice.
-- If you change README, SECURITY or CONTRIBUTING, update both the English file and the Japanese `*.ja.md` file. If you can only write one language, say so in the pull request and the other will be updated.
 
 ## License
 

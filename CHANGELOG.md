@@ -4,7 +4,27 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Changes that break existing configuration files raise the major version (from 1.0 on).
 
+This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/php-imap-mcp), based on its version 0.2.0. Versions 0.1.0 and 0.2.0 below are the upstream releases.
+
 ## [Unreleased]
+
+### Added
+
+- `auth.oauth.allowed_emails`: optional exact list of mail addresses that may sign in, in addition to `allowed_email_domains`.
+- SMTP sending with preview and confirmation: `prepare_email` creates an immutable plain-text preview (valid for 15 minutes, bound to the account, OAuth client and login), and `send_email` sends exactly that preview only with the confirmation string `SEND <send_id>`. At most one SMTP attempt per preview, no automatic retries, a copy is stored in the Sent folder. No Bcc or attachments. Disabled by default. `bin/purge-email-previews.php` removes expired previews.
+- Mail rules over ManageSieve: `list_rules` (optionally `names_only`), `preview_rule` (a header comparison that files future mail into an existing allowed folder, syntax-checked without storing) and `create_rule` (activates exactly the approved preview with `CREATE <preview_id>`). Existing scripts are preserved and run first, a private backup is written before every change. No forwarding, automatic replies, deletion or raw Sieve input. Disabled by default.
+- `move_email`: moves up to 50 messages with IMAP `UID MOVE`. `uidvalidity` is required, nothing is ever expunged, servers without MOVE are refused, and moving to the trash is refused while `policy.deny_move_to_trash` is `true` (default). Disabled by default.
+- `auth.oauth.clients[].any_source_ip`: lets one confidential client (only with `secret_hash`) use the token endpoint and `/mcp` from any IP address while all other clients stay bound to `auth.allowed_ips`.
+- Login page in English and German, chosen from the browser's `Accept-Language`, with `runtime.language` (`en`, `de` or `ja`) as the fallback. The reply quote header of `save_draft` follows `runtime.language` (English, German or Japanese).
+- Configurable SMTP and ManageSieve endpoints: `auth.oauth.smtp` and `auth.oauth.sieve` (`host`, `port`; defaults: the IMAP host, ports 465 and 4190).
+- Release deployment scripts: `bin/deploy-release.sh` activates a tested commit with a separately built `vendor` archive (digest check, release directories, atomic `.deploy/current` switch, relative shared links, health check with automatic rollback), and `bin/receive-deploy.sh` is a forced-command receiver for a dedicated SSH key. An optional GitHub Actions deploy job, disabled by default. `public/index.php` loads the active release.
+- English documentation: specification, OAuth guide and deployment guide.
+
+### Changed
+
+- The default language of server-written texts is English; `runtime.timezone` defaults to `UTC`.
+- Composer's platform is PHP 8.4; CI runs PHP 8.4.
+- Dependencies updated; `symfony/mailer` and `pear/net_sieve` added.
 
 ## [0.2.0] - 2026-11-20
 
@@ -27,6 +47,5 @@ First public release.
 - `bin/check-config.php`, `bin/generate-key.php`, `bin/generate-client-secret.php`, `bin/revoke-grant.php`.
 - Tested with Courier-IMAP and Dovecot, on PHP 8.1 to 8.4.
 
-[Unreleased]: https://github.com/cartwright-jp/php-imap-mcp/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/cartwright-jp/php-imap-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/cartwright-jp/php-imap-mcp/releases/tag/v0.1.0
