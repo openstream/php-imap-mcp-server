@@ -67,11 +67,12 @@ return [
         'preview_rule' => true,
         'create_rule' => true,
         'set_flags' => false,
-        'move_email' => false,
+        'move_email' => true,
     ],
     'policy' => ['deny_move_to_trash' => true],
     'runtime' => [
         'timezone' => 'Europe/Zurich',
+        'language' => 'de',
         'imap_timeout_sec' => 10,
         'request_budget_sec' => 25,
         'storage_dir' => __DIR__ . '/var',

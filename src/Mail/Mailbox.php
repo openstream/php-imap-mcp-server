@@ -59,6 +59,16 @@ interface Mailbox
     public function appendSent(string $folder, string $message, string $messageId): ?int;
 
     /**
+     * Moves messages to another folder with IMAP UID MOVE (RFC 6851). Never falls back to COPY + EXPUNGE:
+     * servers without MOVE get MailException::moveUnsupported().
+     *
+     * @param list<int> $uids
+     *
+     * @throws MailException also when the folder's UIDVALIDITY is no longer $uidValidity
+     */
+    public function move(string $folder, array $uids, string $toFolder, int $uidValidity): MoveResult;
+
+    /**
      * Disconnects. Safe to call more than once and when never connected.
      */
     public function close(): void;

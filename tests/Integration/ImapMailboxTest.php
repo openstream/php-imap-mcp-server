@@ -317,6 +317,42 @@ final class ImapMailboxTest extends TestCase
         );
     }
 
+    /**
+     * move_email: UID MOVE on servers that support it; servers without MOVE are refused and keep everything.
+     */
+    public function testMoveUsesUidMoveOrChangesNothing(): void
+    {
+        $imap = self::admin();
+        self::assertNotNull($imap);
+        $prefix = self::personalNamespace($imap);
+        $source = $prefix . 'move-source-' . bin2hex(random_bytes(3));
+        $target = $prefix . 'move-target-' . bin2hex(random_bytes(3));
+        $eml = (string) file_get_contents(dirname(__DIR__) . '/fixtures/mail/reply.eml');
+        foreach ([$source, $target] as $folder) {
+            $imap->createFolder(ImapMailbox::encodeName($folder))->validatedData();
+        }
+        $imap->appendMessage(ImapMailbox::encodeName($source), $eml)->validatedData();
+        $imap->appendMessage(ImapMailbox::encodeName($source), $eml)->validatedData();
+        $imap->logout();
+
+        $uidValidity = $this->mailbox->search($source, new SearchCriteria())->uidValidity;
+        try {
+            $result = $this->mailbox->move($source, [1, 99], $target, $uidValidity);
+        } catch (MailException $e) {
+            self::assertSame(MailException::moveUnsupported()->getMessage(), $e->getMessage());
+            self::assertSame([1, 2], $this->mailbox->search($source, new SearchCriteria())->uids, 'nothing changed');
+
+            return;
+        }
+        self::assertSame([1], $result->moved);
+        self::assertSame([99], $result->notFound);
+        self::assertSame([2], $this->mailbox->search($source, new SearchCriteria())->uids);
+        self::assertCount(1, $this->mailbox->search($target, new SearchCriteria())->uids);
+
+        $this->expectException(MailException::class);
+        $this->mailbox->move($source, [2], $target, $uidValidity + 1);
+    }
+
     public function testUnknownUidIsNull(): void
     {
         self::assertNull($this->mailbox->message(self::$folder, 9999, 100, false, null));

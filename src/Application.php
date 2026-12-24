@@ -36,6 +36,7 @@ use Cartwright\ImapMcp\Mail\Mailbox;
 use Cartwright\ImapMcp\Mcp\ErrorCode;
 use Cartwright\ImapMcp\Mcp\Server;
 use Cartwright\ImapMcp\Tools\GetEmailTool;
+use Cartwright\ImapMcp\Tools\MoveEmailTool;
 use Cartwright\ImapMcp\Tools\ListFoldersTool;
 use Cartwright\ImapMcp\Tools\SaveDraftTool;
 use Cartwright\ImapMcp\Tools\SearchEmailsTool;
@@ -283,6 +284,7 @@ final class Application
             new ListFoldersTool($mailbox, $policy),
             new SearchEmailsTool($mailbox, $policy, $timezone, $deadline),
             new GetEmailTool($mailbox, $policy, $timezone),
+            new MoveEmailTool($mailbox, $policy),
             new SaveDraftTool($mailbox, $account, $policy, $timezone, $this->config->runtime->language),
             new OutgoingMailTool($outgoing, false),
             new OutgoingMailTool($outgoing, true),

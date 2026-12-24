@@ -47,6 +47,11 @@ class MailException extends RuntimeException
         ));
     }
 
+    public static function moveUnsupported(): self
+    {
+        return new self('The mail server does not support moving messages (IMAP MOVE).');
+    }
+
     public static function serverError(): self
     {
         return new self('The mail server returned an error.');

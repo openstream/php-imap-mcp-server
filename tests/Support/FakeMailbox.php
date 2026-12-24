@@ -10,6 +10,7 @@ use Cartwright\ImapMcp\Mail\Mailbox;
 use Cartwright\ImapMcp\Mail\MailException;
 use Cartwright\ImapMcp\Mail\MessageDetail;
 use Cartwright\ImapMcp\Mail\MessageSummary;
+use Cartwright\ImapMcp\Mail\MoveResult;
 use Cartwright\ImapMcp\Mail\SearchCriteria;
 use Cartwright\ImapMcp\Mail\SearchResult;
 
@@ -110,6 +111,32 @@ final class FakeMailbox implements Mailbox
         $this->sentCopies[] = compact('folder', 'message', 'messageId');
 
         return $this->nextUid;
+    }
+
+    /** @var list<array{folder: string, uids: list<int>, toFolder: string, uidValidity: int}> */
+    public array $moves = [];
+    public bool $moveSupported = true;
+
+    public function move(string $folder, array $uids, string $toFolder, int $uidValidity): MoveResult
+    {
+        $this->fail();
+        if (!$this->moveSupported) {
+            throw MailException::moveUnsupported();
+        }
+        if ($this->folderValidity($folder) !== $uidValidity) {
+            throw MailException::uidValidityChanged($folder);
+        }
+        $this->folderValidity($toFolder);
+        $this->moves[] = compact('folder', 'uids', 'toFolder', 'uidValidity');
+        $existing = array_keys($this->summaries[$folder] ?? []);
+        $moved = array_values(array_intersect($uids, $existing));
+        $newUids = [];
+        foreach ($moved as $i => $uid) {
+            $newUids[$uid] = 500 + $i;
+            unset($this->summaries[$folder][$uid]);
+        }
+
+        return new MoveResult($moved, array_values(array_diff($uids, $existing)), $newUids);
     }
 
     public function close(): void

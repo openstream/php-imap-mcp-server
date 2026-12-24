@@ -12,6 +12,7 @@ use Cartwright\ImapMcp\Mail\Mailbox;
 use Cartwright\ImapMcp\Mail\MailException;
 use Cartwright\ImapMcp\Mail\MessageDetail;
 use Cartwright\ImapMcp\Mail\MessageSummary;
+use Cartwright\ImapMcp\Mail\MoveResult;
 use Cartwright\ImapMcp\Mail\Mime\BodyPart;
 use Cartwright\ImapMcp\Mail\Mime\Charset;
 use Cartwright\ImapMcp\Mail\Mime\HeaderBlock;
@@ -346,6 +347,52 @@ final class ImapMailbox implements Mailbox
         return $uids === [] ? null : max($uids);
     }
 
+    public function move(string $folder, array $uids, string $toFolder, int $uidValidity): MoveResult
+    {
+        $imap = $this->connection();
+        $capabilities = $this->call(static fn () => $imap->getCapabilities()->validatedData());
+        $supported = false;
+        array_walk_recursive($capabilities, static function (mixed $token) use (&$supported): void {
+            $supported = $supported || (is_string($token) && strtoupper($token) === 'MOVE');
+        });
+        if (!$supported) {
+            // Without MOVE only COPY + \Deleted + EXPUNGE would work, and this server never expunges.
+            throw MailException::moveUnsupported();
+        }
+        if ($this->open($folder, true) !== $uidValidity) {
+            throw MailException::uidValidityChanged($folder);
+        }
+        $requested = array_values(array_unique($uids));
+        $existing = array_keys($this->fetch(implode(',', $requested), '(UID)'));
+        $moved = array_values(array_intersect($requested, $existing));
+        $notFound = array_values(array_diff($requested, $existing));
+        if ($moved === []) {
+            return new MoveResult([], $notFound);
+        }
+        $target = self::encodeName($toFolder);
+        $lines = $this->call(static fn () => $imap->requestAndResponse(
+            'UID MOVE',
+            [implode(',', $moved), $imap->escapeString($target)],
+            true,
+        )->validatedData());
+        $this->selected = null; // the folder changed
+
+        $newUids = [];
+        // UIDPLUS (RFC 4315): "[COPYUID <uidvalidity> <source set> <destination set>]"
+        foreach (is_array($lines) ? $lines : [] as $line) {
+            if (is_string($line) && preg_match('/\[COPYUID \d+ ([\d,:]+) ([\d,:]+)\]/i', $line, $m) === 1) {
+                $source = self::uidSet($m[1]);
+                $destination = self::uidSet($m[2]);
+                if (count($source) === count($destination)) {
+                    $newUids += array_combine($source, $destination);
+                }
+            }
+        }
+        ksort($newUids);
+
+        return new MoveResult($moved, $notFound, $newUids);
+    }
+
     public function close(): void
     {
         if ($this->imap !== null) {
@@ -361,6 +408,26 @@ final class ImapMailbox implements Mailbox
     public function __destruct()
     {
         $this->close();
+    }
+
+    /**
+     * "1,3:5" => [1, 3, 4, 5]; at most 1000 entries.
+     *
+     * @return list<int>
+     */
+    private static function uidSet(string $set): array
+    {
+        $uids = [];
+        foreach (explode(',', $set) as $part) {
+            [$from, $to] = array_pad(explode(':', $part, 2), 2, null);
+            $from = (int) $from;
+            $to = $to === null ? $from : (int) $to;
+            for ($uid = min($from, $to); $uid <= max($from, $to) && count($uids) < 1000; $uid++) {
+                $uids[] = $uid;
+            }
+        }
+
+        return $uids;
     }
 
     /**
