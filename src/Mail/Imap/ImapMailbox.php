@@ -42,7 +42,7 @@ final class ImapMailbox implements Mailbox
     private const MAX_PART_BYTES = 4_194_304;
     /** Stop fetching summaries when less than this many seconds remain. */
     private const DEADLINE_MARGIN_SEC = 2.0;
-    private const SUMMARY_HEADERS = 'BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT)]';
+    private const SUMMARY_HEADERS = 'BODY.PEEK[HEADER.FIELDS (DATE FROM TO SUBJECT LIST-ID)]';
 
     private const SPECIAL_USE_FLAGS = [
         '\\sent' => 'sent',
@@ -144,10 +144,14 @@ final class ImapMailbox implements Mailbox
             'TO' => $criteria->to,
             'SUBJECT' => $criteria->subject,
             'TEXT' => $criteria->text,
+            'HEADER' => $criteria->listId,
         ];
         foreach ($terms as $key => $value) {
             if ($value !== null && $value !== '') {
                 $params[] = $key;
+                if ($key === 'HEADER') {
+                    $params[] = 'List-Id';
+                }
                 // Non-ASCII goes as a literal with CHARSET UTF-8 (quoted strings must be 7-bit).
                 $params[] = mb_check_encoding($value, 'ASCII')
                     ? $imap->escapeString($value)
@@ -227,6 +231,7 @@ final class ImapMailbox implements Mailbox
                 ($structure?->attachments() ?? []) !== [],
                 is_string($data['RFC822.SIZE'] ?? null) ? (int) $data['RFC822.SIZE'] : 0,
                 $snippet,
+                $headers->listId(),
             );
         }
 
@@ -306,6 +311,7 @@ final class ImapMailbox implements Mailbox
             $format,
             $truncated,
             $attachments,
+            $headers->listId(),
         );
     }
 

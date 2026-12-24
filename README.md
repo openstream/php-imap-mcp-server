@@ -22,7 +22,7 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | Tool | Default | What it does |
 |---|---|---|
 | `list_folders` | on | Lists folders with special use (inbox, sent, drafts, trash, junk, ...) and message counts. |
-| `search_emails` | on | Searches one folder by from, to, subject, text, date range or unread state; newest first, paginated. |
+| `search_emails` | on | Searches one folder by from, to, subject, text, List-Id, date range or unread state; newest first, paginated. |
 | `get_email` | on | Returns one message: headers, body as text (HTML converted), attachment list. Can mark it as read. |
 | `save_draft` | on | Saves a plain-text draft. Replies are threaded (`In-Reply-To`, `References`) and can quote the original. |
 | `move_email` | off | Moves up to 50 messages with IMAP `UID MOVE`. Refuses servers without `MOVE`; can refuse moves to trash. |

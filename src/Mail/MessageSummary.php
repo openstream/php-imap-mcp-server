@@ -24,6 +24,8 @@ final class MessageSummary
         public readonly int $size,
         /** Start of the readable body, whitespace collapsed. Untrusted. */
         public readonly string $snippet,
+        /** List-Id header without folding, or null. Untrusted. */
+        public readonly ?string $listId = null,
     ) {
     }
 }

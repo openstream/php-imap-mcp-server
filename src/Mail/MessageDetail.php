@@ -38,6 +38,8 @@ final class MessageDetail
         public readonly string $bodyFormat,
         public readonly bool $bodyTruncated,
         public readonly array $attachments,
+        /** List-Id header without folding, or null. Untrusted. */
+        public readonly ?string $listId = null,
     ) {
     }
 }

@@ -8,6 +8,7 @@ use Cartwright\ImapMcp\Mail\Address;
 use Cartwright\ImapMcp\Mail\Deadline;
 use Cartwright\ImapMcp\Mail\FolderInfo;
 use Cartwright\ImapMcp\Mail\MailException;
+use Cartwright\ImapMcp\Mail\MessageSummary;
 use Cartwright\ImapMcp\Mail\SearchCriteria;
 use Cartwright\ImapMcp\Policy\MailPolicy;
 use Cartwright\ImapMcp\Tests\Support\FakeMailbox;
@@ -108,6 +109,30 @@ final class MailToolsTest extends TestCase
         self::assertSame('請求書', $criteria->subject);
         self::assertSame('2026-11-01', $criteria->since?->format('Y-m-d'));
         self::assertTrue($criteria->unreadOnly);
+        self::assertNull($first['list_id']);
+    }
+
+    public function testSearchFiltersAndReturnsTheListId(): void
+    {
+        $this->mailbox->summaries['INBOX'][7] = new MessageSummary(
+            uid: 7,
+            date: null,
+            from: [],
+            to: [],
+            subject: 'News',
+            seen: false,
+            flagged: false,
+            hasAttachments: false,
+            size: 1,
+            snippet: '',
+            listId: 'Shop News <news.shop.example.com>',
+        );
+
+        $out = $this->structured($this->search()->call(['list_id' => 'news.shop.example.com']));
+
+        self::assertSame('Shop News <news.shop.example.com>', $out['emails'][0]['list_id']);
+        self::assertSame('news.shop.example.com', $this->mailbox->lastCriteria?->listId);
+        self::assertSame(['list_id'], $this->search()->auditArguments(['list_id' => 'x'])['filters']);
     }
 
     public function testSearchPagesWithACursor(): void

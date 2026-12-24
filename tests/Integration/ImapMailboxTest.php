@@ -353,6 +353,33 @@ final class ImapMailboxTest extends TestCase
         $this->mailbox->move($source, [2], $target, $uidValidity + 1);
     }
 
+    public function testListIdIsSearchableAndReturned(): void
+    {
+        $imap = self::admin();
+        self::assertNotNull($imap);
+        $folder = self::personalNamespace($imap) . 'list-id-' . bin2hex(random_bytes(3));
+        $imap->createFolder(ImapMailbox::encodeName($folder))->validatedData();
+        $message = static fn (string $extra, string $subject): string => "From: Shop <news@shop.example.com>\r\n"
+            . "To: user@example.com\r\nSubject: {$subject}\r\nDate: Mon, 9 Nov 2026 10:15:00 +0000\r\n"
+            . "Message-ID: <" . bin2hex(random_bytes(6)) . "@shop.example.com>\r\n{$extra}"
+            . "Content-Type: text/plain; charset=us-ascii\r\n\r\nHello\r\n";
+        $imap->appendMessage(
+            ImapMailbox::encodeName($folder),
+            $message("List-Id: Shop News\r\n <news.shop.example.com>\r\n", 'Newsletter'),
+        )->validatedData();
+        $imap->appendMessage(ImapMailbox::encodeName($folder), $message('', 'Your password was changed'))
+            ->validatedData();
+        $imap->logout();
+
+        $found = $this->mailbox->search($folder, new SearchCriteria(listId: 'news.shop.example.com'));
+        self::assertSame([1], $found->uids);
+        $summaries = $this->mailbox->summaries($folder, [1, 2], 0, Deadline::in(25));
+        self::assertSame('Shop News <news.shop.example.com>', $summaries[0]->listId);
+        self::assertNull($summaries[1]->listId);
+        $detail = $this->mailbox->message($folder, 1, 100, false, null);
+        self::assertSame('Shop News <news.shop.example.com>', $detail?->listId);
+    }
+
     public function testUnknownUidIsNull(): void
     {
         self::assertNull($this->mailbox->message(self::$folder, 9999, 100, false, null));

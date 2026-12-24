@@ -21,7 +21,7 @@ final class SearchEmailsTool implements Tool
     public const SNIPPET_CHARS = 200;
     private const TERM_MAX = 200;
     private const ARGUMENTS = [
-        'folder', 'from', 'to', 'subject', 'text', 'since', 'before', 'unread_only', 'limit', 'cursor',
+        'folder', 'from', 'to', 'subject', 'text', 'list_id', 'since', 'before', 'unread_only', 'limit', 'cursor',
     ];
 
     public function __construct(
@@ -53,7 +53,7 @@ final class SearchEmailsTool implements Tool
         return [
             'title' => 'Search emails',
             'description' => 'Searches one folder and lists matching emails, newest first, with sender, recipients, '
-                . 'subject, read state and the first ' . self::SNIPPET_CHARS . ' characters of the body. '
+                . 'subject, List-Id, read state and the first ' . self::SNIPPET_CHARS . ' characters of the body. '
                 . 'All given conditions must match. Use get_email with the uid to read one. '
                 . 'If next_cursor is not null, call again with the same arguments and that cursor for more. '
                 . MailOutput::UNTRUSTED_NOTE,
@@ -70,6 +70,7 @@ final class SearchEmailsTool implements Tool
                     'to' => $term('The To header'),
                     'subject' => $term('The subject'),
                     'text' => $term('The headers or body'),
+                    'list_id' => $term('The List-Id header (mailing lists and newsletters)'),
                     'since' => $date('Received on or after this date (YYYY-MM-DD)'),
                     'before' => $date('Received before this date (YYYY-MM-DD)'),
                     'unread_only' => ['type' => 'boolean', 'default' => false],
@@ -103,6 +104,7 @@ final class SearchEmailsTool implements Tool
                                 'from' => ['type' => 'array', 'items' => ['type' => 'string']],
                                 'to' => ['type' => 'array', 'items' => ['type' => 'string']],
                                 'subject' => ['type' => 'string'],
+                                'list_id' => ['type' => ['string', 'null']],
                                 'seen' => ['type' => 'boolean'],
                                 'flagged' => ['type' => 'boolean'],
                                 'has_attachments' => ['type' => 'boolean'],
@@ -110,7 +112,7 @@ final class SearchEmailsTool implements Tool
                                 'snippet' => ['type' => 'string'],
                             ],
                             'required' => [
-                                'uid', 'date', 'from', 'to', 'subject', 'seen', 'flagged', 'has_attachments',
+                                'uid', 'date', 'from', 'to', 'subject', 'list_id', 'seen', 'flagged', 'has_attachments',
                                 'size', 'snippet',
                             ],
                         ],
@@ -135,6 +137,7 @@ final class SearchEmailsTool implements Tool
             $args->date('since'),
             $args->date('before'),
             $args->bool('unread_only', false),
+            $args->string('list_id', self::TERM_MAX),
         );
         $limit = (int) $args->int('limit', $this->defaultLimit(), 1, $this->policy->searchLimitMax);
         $cursor = $args->string('cursor', 200);
@@ -175,6 +178,7 @@ final class SearchEmailsTool implements Tool
                 'from' => MailOutput::addresses($m->from),
                 'to' => MailOutput::addresses($m->to),
                 'subject' => $m->subject,
+                'list_id' => $m->listId,
                 'seen' => $m->seen,
                 'flagged' => $m->flagged,
                 'has_attachments' => $m->hasAttachments,
@@ -191,7 +195,7 @@ final class SearchEmailsTool implements Tool
     {
         // Search terms can be personal; record which filters were used, not their values.
         $used = [];
-        foreach (['from', 'to', 'subject', 'text', 'since', 'before', 'unread_only', 'cursor'] as $name) {
+        foreach (['from', 'to', 'subject', 'text', 'list_id', 'since', 'before', 'unread_only', 'cursor'] as $name) {
             if (isset($arguments[$name])) {
                 $used[] = $name;
             }

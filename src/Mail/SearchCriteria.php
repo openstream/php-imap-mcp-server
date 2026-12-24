@@ -21,6 +21,8 @@ final class SearchCriteria
         /** Before this day. */
         public readonly ?DateTimeImmutable $before = null,
         public readonly bool $unreadOnly = false,
+        /** The List-Id header contains this text. */
+        public readonly ?string $listId = null,
     ) {
     }
 
@@ -38,6 +40,7 @@ final class SearchCriteria
             $this->since?->format('Y-m-d'),
             $this->before?->format('Y-m-d'),
             $this->unreadOnly,
+            $this->listId,
         ], JSON_THROW_ON_ERROR)), 0, 16);
     }
 }

@@ -53,6 +53,16 @@ final class HeaderBlock
     }
 
     /**
+     * The List-Id header (RFC 2919), unfolded and without control characters, or null when absent or empty.
+     */
+    public function listId(): ?string
+    {
+        $value = trim((string) preg_replace('/[\x00-\x1f\x7f]+/', ' ', $this->text('List-Id')));
+
+        return $value === '' ? null : mb_substr($value, 0, 255, 'UTF-8');
+    }
+
+    /**
      * @return list<Address>
      */
     public function addresses(string $name): array
