@@ -106,6 +106,85 @@ final class RulesToolTest extends TestCase
         self::assertStringContainsString('# rule:[Newsletter]', $second['sieve']);
     }
 
+    public function testBatchPreviewChecksAllRulesOnceAndOneApprovalActivatesThemInOrder(): void
+    {
+        $this->mailbox->folders[] = new FolderInfo('INBOX.Shops', '.', null, true);
+        $result = $this->preview->call(['rules' => [
+            ['name' => 'Newsletter A', 'header' => 'List-Id', 'value' => 'news.example.com', 'folder' => 'INBOX.News'],
+            ['name' => 'Shop B', 'header' => 'List-Id', 'match' => 'is', 'value' => '<b.example.org>',
+                'folder' => 'INBOX.Shops'],
+        ]]);
+        self::assertFalse($result->isError, $result->text);
+        $preview = $result->structured;
+        self::assertNotNull($preview);
+        self::assertSame(2, $preview['rule_count']);
+        self::assertArrayNotHasKey('name', $preview);
+        self::assertSame('Shop B', $preview['rules'][1]['name']);
+        self::assertIsString($preview['sieve']);
+        self::assertLessThan(
+            strpos($preview['sieve'], '# rule:[Shop B]'),
+            strpos($preview['sieve'], '# rule:[Newsletter A]'),
+        );
+        self::assertStringContainsString('if header :is "List-Id" "<b.example.org>"', $preview['sieve']);
+        self::assertSame(1, substr_count($preview['sieve'], 'include :personal'));
+        self::assertCount(1, $this->sieve->checked);
+
+        $created = $this->create->call($this->approval($preview));
+        self::assertSame('applied', $created->structured['status'] ?? null);
+        self::assertCount(1, $this->sieve->puts);
+        self::assertSame($preview['sieve'], $this->sieve->scripts[$preview['candidate']]);
+    }
+
+    public function testBatchApprovalIsRefusedWhenOneTargetFolderDisappeared(): void
+    {
+        $this->mailbox->folders[] = new FolderInfo('INBOX.Shops', '.', null, true);
+        $preview = $this->preview->call(['rules' => [
+            ['name' => 'A', 'header' => 'List-Id', 'value' => 'a.example.com', 'folder' => 'INBOX.News'],
+            ['name' => 'B', 'header' => 'List-Id', 'value' => 'b.example.com', 'folder' => 'INBOX.Shops'],
+        ]])->structured;
+        self::assertNotNull($preview);
+        array_pop($this->mailbox->folders);
+
+        try {
+            $this->create->call($this->approval($preview));
+            self::fail('Expected InvalidToolArguments.');
+        } catch (InvalidToolArguments) {
+            self::assertSame([], $this->sieve->puts);
+            self::assertSame([], $this->sieve->activations);
+        }
+    }
+
+    /** @param array<string, mixed> $arguments */
+    #[DataProvider('invalidBatches')]
+    public function testInvalidBatchesAreRejectedWithoutPreview(array $arguments): void
+    {
+        try {
+            $this->preview->call($arguments);
+            self::fail('Expected InvalidToolArguments.');
+        } catch (InvalidToolArguments) {
+            self::assertSame([], $this->sieve->checked);
+            self::assertSame([], $this->temp->glob('rules/previews/*.json'));
+        }
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function invalidBatches(): iterable
+    {
+        $rule = ['name' => 'A', 'header' => 'List-Id', 'value' => 'a.example.com', 'folder' => 'INBOX.News'];
+        yield 'empty' => [['rules' => []]];
+        yield 'not a list' => [['rules' => ['a' => $rule]]];
+        yield 'too many' => [['rules' => array_map(
+            static fn (int $i): array => ['name' => 'R' . $i] + $rule,
+            range(1, RuleService::MAX_BATCH + 1),
+        )]];
+        yield 'mixed with single fields' => [['rules' => [$rule], 'name' => 'B']];
+        yield 'duplicate names' => [['rules' => [$rule, ['value' => 'b.example.com'] + $rule]]];
+        yield 'one invalid rule' => [['rules' => [$rule, ['name' => 'B', 'header' => 'X-Spam'] + $rule]]];
+        yield 'one unknown folder' => [['rules' => [$rule, ['name' => 'B', 'folder' => 'Missing'] + $rule]]];
+        yield 'unknown key in rule' => [['rules' => [['redirect' => 'x@example.org'] + $rule]]];
+        yield 'rule not an object' => [['rules' => ['discard;']]];
+    }
+
     public function testChangedServerStateRefusesAnyWrite(): void
     {
         $preview = $this->prepare();

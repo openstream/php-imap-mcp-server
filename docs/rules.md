@@ -65,6 +65,14 @@ if header :contains "List-Id" "news.example.com" {
 }
 ```
 
+### Several rules in one preview
+
+Instead of the single-rule arguments, `preview_rule` accepts `rules`: a list of 1 to 20 objects with the same fields. All rules are validated, syntax-checked and stored as one preview, so one `create_rule` call with one `CREATE <preview_id>` activates all of them, in the listed order. Rule names must be unique within the preview. If one rule is invalid, no preview is created.
+
+### Matching newsletters without catching account mail
+
+Many senders use the same `From` address for newsletters and for account, billing or security notices. Matching `List-Id` is usually safer: mailing lists and newsletter tools set it, transactional mail usually does not. `search_emails` returns `list_id` for every message and accepts a `list_id` filter, so you can check which existing messages a rule would match before previewing it.
+
 With `policy.deny_move_to_trash` (default `true`) the trash folder is refused as a target, detected by special use or by common trash folder names.
 
 **Not supported, by design:** raw Sieve input, redirects or forwarding, automatic replies or vacation messages, discard or delete actions, flag changes, and editing or removing existing rules. Rules only affect mail delivered after activation; messages already in the mailbox are untouched.

@@ -19,6 +19,8 @@ This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwr
 - Configurable SMTP and ManageSieve endpoints: `auth.oauth.smtp` and `auth.oauth.sieve` (`host`, `port`; defaults: the IMAP host, ports 465 and 4190).
 - Release deployment scripts: `bin/deploy-release.sh` activates a tested commit with a separately built `vendor` archive (digest check, release directories, atomic `.deploy/current` switch, relative shared links, health check with automatic rollback), and `bin/receive-deploy.sh` is a forced-command receiver for a dedicated SSH key. An optional GitHub Actions deploy job, disabled by default. `public/index.php` loads the active release.
 - English documentation: specification, OAuth guide and deployment guide.
+- `search_emails` and `get_email` return the `List-Id` header as `list_id`, and `search_emails` can filter by it, so newsletter rules can be checked against existing mail before they are created.
+- `preview_rule` accepts `rules`, a list of up to 20 rules that are syntax-checked together and activated with a single `create_rule` approval.
 
 ### Changed
 
