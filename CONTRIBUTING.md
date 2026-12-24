@@ -85,6 +85,19 @@ Neither test reads or replaces a private `config.php`, and no real mail is read 
 
 Do not commit real credentials, real email addresses, host names, IP addresses, tokens or real messages, including in tests and fixtures. Use `example.com`, `mail.example.net`, `user@example.com` and `203.0.113.0/24` in examples.
 
+## Changes from upstream
+
+This project started from a copy of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/php-imap-mcp) 0.2.0 (see `NOTICE`). It does not share upstream's Git history and has diverged too far for merges, so upstream changes are reviewed and ported by hand:
+
+```sh
+git remote add upstream https://github.com/cartwright-jp/php-imap-mcp.git
+git remote set-url --push upstream DISABLED
+git fetch upstream
+git log --oneline upstream/main      # what changed upstream
+```
+
+Port security fixes promptly and other changes only when they fit this project. Mention the upstream commit in the commit message and in `CHANGELOG.md`. Dependency updates come from this repository's own Dependabot and need no porting.
+
 ## Pull requests
 
 - Keep each pull request focused on one change, and describe what it changes and why.
