@@ -38,7 +38,7 @@ challenge='E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'
 query="response_type=code&client_id=e2e&redirect_uri=http%3A%2F%2Flocalhost%2Fcb&state=s&code_challenge=$challenge&code_challenge_method=S256&resource=${base//:/%3A}%2F"
 check 'login page' 200 'name="password"' "$base/authorize?$query"
 check 'login page cannot be framed' 200 "frame-ancestors 'none'" "$base/authorize?$query"
-check 'unknown client is not redirected' 400 'Anmeldung nicht möglich' "$base/authorize?client_id=evil&redirect_uri=https%3A%2F%2Fevil.example%2F"
+check 'unknown client is not redirected' 400 'Sign-in not possible' "$base/authorize?client_id=evil&redirect_uri=https%3A%2F%2Fevil.example%2F"
 check 'plain PKCE is refused' 302 'error=invalid_request' "$base/authorize?${query/S256/plain}"
 check 'token endpoint needs a known client' 401 '"error":"invalid_client"' \
   -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'grant_type=authorization_code&client_id=evil' "$base/token"

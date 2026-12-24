@@ -123,7 +123,7 @@ final class OAuthImapFlowTest extends TestCase
             '/mcp/authorize',
         ));
         if ($login->status !== 302) {
-            self::assertStringContainsString('正しくありません', $login->body);
+            self::assertStringContainsString('Email address or password is incorrect.', $login->body);
             return null;
         }
         parse_str((string) parse_url($login->headers['Location'], PHP_URL_QUERY), $params);

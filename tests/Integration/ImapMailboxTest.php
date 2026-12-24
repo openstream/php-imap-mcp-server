@@ -288,7 +288,7 @@ final class ImapMailboxTest extends TestCase
         self::assertNotNull($draft);
 
         $expected = "承知しました。\n\n"
-            . ReplyQuote::header($original->date, $original->from, new DateTimeZone('Asia/Tokyo')) . "\n\n"
+            . ReplyQuote::header($original->date, $original->from, new DateTimeZone('Asia/Tokyo'), 'ja') . "\n\n"
             . implode("\n", array_map(
                 static fn (string $line): string => $line === '' ? '>' : '> ' . $line,
                 explode("\n", rtrim($original->body)),
@@ -421,7 +421,7 @@ final class ImapMailboxTest extends TestCase
             self::$drafts,
         );
 
-        return new SaveDraftTool($this->mailbox, $account, new MailPolicy(), new DateTimeZone('Asia/Tokyo'));
+        return new SaveDraftTool($this->mailbox, $account, new MailPolicy(), new DateTimeZone('Asia/Tokyo'), 'ja');
     }
 
     private function message(string $fixture): MessageDetail
