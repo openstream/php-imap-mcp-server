@@ -48,6 +48,25 @@ final class OAuthSettings
     }
 
     /**
+     * Whether some client may connect from outside auth.allowed_ips (OAuthClient::$anySourceIp).
+     */
+    public function hasAnySourceIpClient(): bool
+    {
+        foreach ($this->clients as $client) {
+            if ($client->anySourceIp) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function clientAllowsAnySourceIp(string $clientId): bool
+    {
+        return ($this->clients[$clientId] ?? null)?->anySourceIp === true;
+    }
+
+    /**
      * The authorization server's issuer identifier: the resource without the trailing slash
      * (e.g. https://example.com/mcp), so its well-known documents can live inside the MCP directory.
      */

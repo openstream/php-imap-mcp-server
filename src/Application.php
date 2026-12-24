@@ -178,16 +178,28 @@ final class Application
         if ($route === self::ROUTE_AUTHORIZE) {
             return (new AuthorizeEndpoint($oauth, $sealer, $verifier, $this->lockout, $audit))->handle($request);
         }
-        // Metadata and the token endpoint are used by the client's servers: IP restriction applies.
-        $refused = $guard->checkSource($request);
+        // Metadata and the token endpoint are used by the client's servers: IP restriction applies, except that
+        // an any_source_ip client may reach them from anywhere. The token endpoint then serves only such a
+        // client, after checking its secret; metadata holds nothing secret.
+        $ipAllowed = $this->config->isIpAllowed($request->remoteAddr);
+        $refused = $guard->checkSource($request, !$ipAllowed && $oauth->hasAnySourceIpClient());
         if ($refused !== null) {
             return $refused;
         }
         if ($route === self::ROUTE_TOKEN) {
             $issuer = new TokenIssuer($oauth, $sealer);
 
-            return (new TokenEndpoint($oauth, $sealer, $this->ids, $issuer, $verifier, $this->lockout, $audit))
-                ->handle($request);
+            return (new TokenEndpoint(
+                $oauth,
+                $sealer,
+                $this->ids,
+                $issuer,
+                $verifier,
+                $this->lockout,
+                $audit,
+                null,
+                $ipAllowed,
+            ))->handle($request);
         }
         if ($request->method !== 'GET') {
             return Response::empty(405, ['Allow' => 'GET']);

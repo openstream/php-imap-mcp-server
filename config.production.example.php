@@ -14,6 +14,8 @@ $networks = json_decode(
 if (!is_array($networks) || $networks === []) {
     throw new RuntimeException('An explicit production IP allow list is required.');
 }
+// Hash of the bridge's client secret (bin/generate-client-secret.php); the secret itself lives in 1Password.
+$bridgeSecretHash = trim((string) file_get_contents($privateDirectory . '/chatgpt-bridge.secret-hash'));
 
 return [
     'auth' => [
@@ -37,6 +39,15 @@ return [
                     'name' => 'Codex',
                     'secret_hash' => null,
                     'redirect_uris' => ['http://127.0.0.1:8767/callback'],
+                ],
+                [
+                    // OAuth bridge for ChatGPT in the cloud, without fixed egress IPs. Confidential client:
+                    // the secret replaces the IP check for this client only (token endpoint and /mcp).
+                    'id' => 'chatgpt-bridge',
+                    'name' => 'ChatGPT bridge',
+                    'secret_hash' => $bridgeSecretHash,
+                    'redirect_uris' => ['https://bridge.example.org/oauth/callback'],
+                    'any_source_ip' => true,
                 ],
             ],
         ],

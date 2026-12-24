@@ -18,6 +18,11 @@ final class OAuthClient
         public readonly ?string $secretSha256,
         public readonly array $redirectUris,
         public readonly string $name,
+        /**
+         * Allowed to use the token endpoint and /mcp from any source IP (auth.allowed_ips does not apply to it).
+         * Only for confidential clients: the secret replaces the IP check at the token endpoint.
+         */
+        public readonly bool $anySourceIp = false,
     ) {
     }
 

@@ -383,6 +383,8 @@ return [
             'clients'               => [[
                 'id' => 'claude', 'secret_hash' => 'sha256:...',   // bin/generate-client-secret.php。null なら公開クライアント
                 'redirect_uris' => ['https://...'], 'name' => 'Claude',
+                // 'any_source_ip' => true: nur mit secret_hash. Token-Endpunkt und /mcp für diesen Client von jeder IP;
+                // Metadaten dann ebenfalls offen. Andere Clients bleiben an allowed_ips gebunden.
             ]],
             'folders'               => ['drafts' => null, 'sent' => null], // null = 特殊用途から自動検出
         ],

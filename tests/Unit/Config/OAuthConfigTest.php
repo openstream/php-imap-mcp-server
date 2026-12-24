@@ -119,6 +119,18 @@ final class OAuthConfigTest extends TestCase
             ]]]],
             'secret_hash',
         ];
+        yield 'any_source_ip without secret' => [
+            ['auth' => ['oauth' => ['clients' => [
+                ['id' => 'a', 'redirect_uris' => ['https://c.example/cb'], 'any_source_ip' => true],
+            ]]]],
+            'any_source_ip requires a secret_hash',
+        ];
+        yield 'any_source_ip not a bool' => [
+            ['auth' => ['oauth' => ['clients' => [
+                ['id' => 'a', 'redirect_uris' => ['https://c.example/cb'], 'any_source_ip' => 'yes'],
+            ]]]],
+            'any_source_ip must be true or false',
+        ];
         yield 'duplicate client' => [
             ['auth' => ['oauth' => ['clients' => [
                 ['id' => 'a', 'redirect_uris' => ['https://c.example/cb']],

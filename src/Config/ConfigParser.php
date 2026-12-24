@@ -32,7 +32,7 @@ final class ConfigParser
         'resource', 'key', 'imap', 'allowed_email_domains', 'allowed_emails',
         'access_ttl_sec', 'refresh_ttl_days', 'clients', 'folders',
     ];
-    private const CLIENT_KEYS = ['id', 'secret_hash', 'redirect_uris', 'name'];
+    private const CLIENT_KEYS = ['id', 'secret_hash', 'redirect_uris', 'name', 'any_source_ip'];
     private const DOMAIN_PATTERN = '/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/';
     private const LOCKOUT_KEYS = ['max_failures', 'window_sec', 'ban_sec'];
     private const POLICY_KEYS = ['allowed_folders', 'search_limit_max', 'body_max_chars', 'deny_move_to_trash'];
@@ -263,8 +263,21 @@ final class ConfigParser
                 $redirectUris[] = $uri;
             }
             $name = $this->optionalString($entry, 'name', $path . '.') ?? $id;
+            $anySourceIp = $entry['any_source_ip'] ?? false;
+            if (!is_bool($anySourceIp)) {
+                $this->errors[] = $path . '.any_source_ip must be true or false';
+                continue;
+            }
+            if ($anySourceIp && $secretSha256 === null) {
+                // Without a secret, anyone could redeem codes and tokens from anywhere: the IP check is all there is.
+                $this->errors[] = $path . '.any_source_ip requires a secret_hash (confidential client)';
+                continue;
+            }
+            if ($anySourceIp) {
+                $this->warnings[] = $path . ' may use the token endpoint and /mcp from any IP address';
+            }
             if ($redirectUris !== []) {
-                $clients[$id] = new OAuthClient($id, $secretSha256, $redirectUris, $name);
+                $clients[$id] = new OAuthClient($id, $secretSha256, $redirectUris, $name, $anySourceIp);
             }
         }
 

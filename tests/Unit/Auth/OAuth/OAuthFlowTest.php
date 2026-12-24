@@ -10,6 +10,7 @@ use Cartwright\ImapMcp\Auth\Lockout;
 use Cartwright\ImapMcp\Auth\OAuth\AccessTokenAuthenticator;
 use Cartwright\ImapMcp\Auth\OAuth\AuthorizeEndpoint;
 use Cartwright\ImapMcp\Auth\OAuth\Claims;
+use Cartwright\ImapMcp\Auth\OAuth\ClientSecret;
 use Cartwright\ImapMcp\Auth\OAuth\CredentialVerifier;
 use Cartwright\ImapMcp\Auth\OAuth\IdStore;
 use Cartwright\ImapMcp\Auth\OAuth\LoginPage;
@@ -59,6 +60,8 @@ final class OAuthFlowTest extends TestCase
     private MemoryAuditLogger $audit;
     private string $password = TestConfig::PASSWORD;
     private bool $imapDown = false;
+    /** Used by app() when no config is passed. */
+    private ?Config $config = null;
     /** @var list<Account> accounts the mailbox factory was called with */
     private array $accounts = [];
 
@@ -624,6 +627,64 @@ final class OAuthFlowTest extends TestCase
         self::assertSame(403, $app->handle($this->mcp('x', self::BROWSER_IP))->status);
     }
 
+    public function testAnAnySourceIpClientWorksFromOutsideTheAllowedIps(): void
+    {
+        $cloud = '192.0.2.50';
+        $this->config = TestConfig::config(['auth' => ['oauth' => ['clients' => [
+            [
+                'id' => TestConfig::CLIENT,
+                'secret_hash' => ClientSecret::hash(TestConfig::CLIENT_SECRET),
+                'redirect_uris' => [TestConfig::REDIRECT],
+                'any_source_ip' => true,
+            ],
+            [
+                'id' => TestConfig::PUBLIC_CLIENT,
+                'secret_hash' => null,
+                'redirect_uris' => [TestConfig::PUBLIC_REDIRECT],
+            ],
+        ]]]], $this->dir->path . '/var');
+        $app = $this->app();
+
+        $metadata = $app->handle($this->get('/mcp/.well-known/oauth-protected-resource', [], '', $cloud));
+        self::assertSame(200, $metadata->status, 'discovery works from the cloud');
+        self::assertSame(401, $app->handle($this->mcp(null, $cloud))->status, 'challenge, not 403');
+
+        $pkce = TestConfig::pkce();
+        $exchange = $app->handle($this->post('/mcp/token', [
+            'grant_type' => 'authorization_code',
+            'code' => $this->loginForCode($pkce),
+            'redirect_uri' => TestConfig::REDIRECT,
+            'code_verifier' => $pkce['verifier'],
+            'resource' => TestConfig::RESOURCE,
+        ], ['Authorization' => self::basic()], $cloud));
+        self::assertSame(200, $exchange->status, $exchange->body);
+        $tokens = $this->json($exchange);
+        self::assertSame(200, $app->handle($this->mcp((string) $tokens['access_token'], $cloud))->status);
+
+        $refresh = $app->handle($this->post('/mcp/token', [
+            'grant_type' => 'refresh_token',
+            'refresh_token' => (string) $tokens['refresh_token'],
+        ], ['Authorization' => self::basic()], $cloud));
+        self::assertSame(200, $refresh->status, $refresh->body);
+
+        // The secret is what replaces the IP check: without it, nothing.
+        $wrongSecret = $app->handle($this->post('/mcp/token', ['grant_type' => 'refresh_token'], [
+            'Authorization' => 'Basic ' . base64_encode(TestConfig::CLIENT . ':wrong'),
+        ], $cloud));
+        self::assertSame(401, $wrongSecret->status);
+
+        // Other clients stay restricted to the allowed IPs, at the token endpoint and at /mcp.
+        $public = $app->handle($this->post('/mcp/token', [
+            'grant_type' => 'refresh_token',
+            'client_id' => TestConfig::PUBLIC_CLIENT,
+        ], [], $cloud));
+        self::assertSame(403, $public->status, $public->body);
+        $publicToken = TestConfig::accessToken(['cid' => TestConfig::PUBLIC_CLIENT]);
+        self::assertSame(403, $app->handle($this->mcp($publicToken, $cloud))->status);
+        self::assertSame(200, $app->handle($this->mcp($publicToken))->status, 'still fine from an allowed IP');
+        self::assertCount(2, $this->audit->events('ip_refused'));
+    }
+
     public function testPlainHttpIsRefusedOnEveryRoute(): void
     {
         $app = $this->app();
@@ -829,7 +890,7 @@ final class OAuthFlowTest extends TestCase
 
     private function app(?Config $config = null): Application
     {
-        $config ??= TestConfig::config([], $this->dir->path . '/var');
+        $config ??= $this->config ?? TestConfig::config([], $this->dir->path . '/var');
 
         return new Application(
             $config,

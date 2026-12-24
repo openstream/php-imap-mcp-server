@@ -35,6 +35,8 @@ final class TokenEndpoint
         private readonly Lockout $lockout,
         private readonly AuditLogger $audit,
         ?Closure $clock = null,
+        /** False when the request comes from outside auth.allowed_ips: only any_source_ip clients are served. */
+        private readonly bool $sourceIpAllowed = true,
     ) {
         $this->clock = $clock ?? time(...);
     }
@@ -62,6 +64,11 @@ final class TokenEndpoint
             }
 
             return $client;
+        }
+        if (!$this->sourceIpAllowed && !$client->anySourceIp) {
+            $this->audit->record('ip_refused', ['client' => $client->id]);
+
+            return self::error(403, 'access_denied', 'This client is not allowed from this address');
         }
 
         return match ($request->form('grant_type')) {
