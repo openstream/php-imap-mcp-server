@@ -19,8 +19,13 @@ if ($options !== [] && $options !== ['--tls-only']) {
     fwrite(STDERR, "Usage: php bin/check-imap-readonly.php [--tls-only]\n");
     exit(2);
 }
-$host = 'mail.example.net';
-$email = 'user@example.com';
+// Host and account come from the environment, e.g. via .env.imap.local and `op run --env-file`.
+$host = (string) getenv('MCP_IMAP_HOST');
+$email = (string) getenv('MCP_IMAP_USER');
+if ($host === '' || $email === '') {
+    fwrite(STDERR, "Set MCP_IMAP_HOST and MCP_IMAP_USER (and MCP_IMAP_PASSWORD) in the environment.\n");
+    exit(2);
+}
 $mailbox = null;
 try {
     if ($options === ['--tls-only']) {

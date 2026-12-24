@@ -23,7 +23,7 @@ return [
             'refresh_ttl_days' => 1,
             'clients' => [[
                 'id' => 'local-check',
-                'name' => 'Lokaler MCP-Verbindungstest',
+                'name' => 'Local MCP connection check',
                 'secret_hash' => null, // Public loopback client with mandatory PKCE S256.
                 'redirect_uris' => ['http://127.0.0.1:8766/callback'],
             ]],

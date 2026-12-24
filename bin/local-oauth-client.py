@@ -14,14 +14,15 @@ import urllib.parse
 import urllib.request
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--production', action='store_true',
-                    help='Check mcp.example.com with the production-check client and system CA trust.')
+parser.add_argument('--production', metavar='URL',
+                    help='Check this production MCP URL (e.g. https://mcp.example.com/mcp) with the '
+                         'production-check client and system CA trust.')
 parser.add_argument('--list-folders', action='store_true',
                     help='Also call the approved read-only list_folders tool; never read message contents.')
 parser.add_argument('--check-managesieve', action='store_true',
                     help='Only list ManageSieve script names/capabilities; never fetch source or change rules.')
 options = parser.parse_args()
-RESOURCE = 'https://mcp.example.com/mcp' if options.production else 'https://mcp-mail.ddev.site/mcp'
+RESOURCE = options.production or 'https://mcp-mail.ddev.site/mcp'
 CALLBACK = 'http://127.0.0.1:8766/callback'
 CLIENT = 'production-check' if options.production else 'local-check'
 verifier = secrets.token_urlsafe(48)
@@ -81,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise RuntimeError('No folder result')
                     print('PASS authenticated list_folders: '
                           + str(len(folders['structuredContent']['folders'])) + ' folders; no messages read.', flush=True)
-                result = 'OAuth-Anmeldung und MCP-Toolliste erfolgreich. Keine E-Mails gelesen oder verändert.'
+                result = 'OAuth sign-in and MCP tool list succeeded. No emails were read or changed.'
                 if options.check_managesieve:
                     rpc = json.dumps({'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call',
                                       'params': {'name': 'list_rules', 'arguments': {'names_only': True}}}).encode()
@@ -97,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
                                                or runtime.get('sapi') in (None, 'cli', 'phpdbg')):
                         raise RuntimeError('Not the expected production web-PHP context')
                     print('PASS authenticated ManageSieve names-only: ' + json.dumps(inventory, ensure_ascii=True), flush=True)
-                    result = 'Produktive ManageSieve-Anmeldung erfolgreich. Nur Skriptnamen gelesen, keine Regeln verändert.'
+                    result = 'ManageSieve sign-in succeeded. Only script names were read; no rules were changed.'
                 del token_data
                 print('PASS OAuth code exchange and authenticated tools/list; no tokens retained.', flush=True)
             except Exception:
@@ -114,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
             self.end_headers()
-            self.wfile.write(('<!doctype html><html lang="de"><title>MCP-Test</title><h1>' + result + '</h1></html>').encode())
+            self.wfile.write(('<!doctype html><html lang="en"><title>MCP check</title><h1>' + result + '</h1></html>').encode())
         else:
             self.send_error(404)
 

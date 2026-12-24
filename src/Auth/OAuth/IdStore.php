@@ -8,7 +8,7 @@ use Closure;
 use RuntimeException;
 
 /**
- * The small, short-lived records OAuth needs (SPEC.md 7 "状態について"): used authorization codes, used
+ * The small, short-lived records OAuth needs (SPEC.md 7 "About state"): used authorization codes, used
  * refresh tokens and revoked grants. One file per id (named by its hash, holding the expiry time) under the
  * storage directory. Creating the file is atomic, so a code or refresh token can be redeemed only once even
  * when two requests race.

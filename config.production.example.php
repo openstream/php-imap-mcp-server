@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // Copy privately to the app root config.php (0600), outside public/. Never copy the local DDEV key.
-// The production key is managed in 1Password; this file contains no secrets or public client IPs.
+// Keep the key in a password manager; this file contains no secrets or client IPs.
 $privateDirectory = __DIR__ . '/var/production-oauth';
 $key = trim((string) file_get_contents($privateDirectory . '/token-key'));
 $networks = json_decode(
@@ -14,7 +14,7 @@ $networks = json_decode(
 if (!is_array($networks) || $networks === []) {
     throw new RuntimeException('An explicit production IP allow list is required.');
 }
-// Hash of the bridge's client secret (bin/generate-client-secret.php); the secret itself lives in 1Password.
+// Hash of the bridge's client secret (bin/generate-client-secret.php); keep the secret in a password manager.
 $bridgeSecretHash = trim((string) file_get_contents($privateDirectory . '/chatgpt-bridge.secret-hash'));
 
 return [
@@ -30,7 +30,7 @@ return [
             'clients' => [
                 [
                     'id' => 'production-check',
-                    'name' => 'Produktiver MCP-Verbindungstest',
+                    'name' => 'Production connection check',
                     'secret_hash' => null, // Public loopback client, mandatory PKCE S256.
                     'redirect_uris' => ['http://127.0.0.1:8766/callback'],
                 ],

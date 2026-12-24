@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Cartwright\ImapMcp\Mail\Mime;
 
 /**
- * Turns an HTML mail body into readable plain text (SPEC.md 6 get_email: "HTMLのみの場合はテキスト化").
+ * Turns an HTML mail body into readable plain text (SPEC.md 6 get_email: HTML-only emails are converted to text).
  *
  * Scripts, styles and comments are dropped; links keep their URL so the reader can judge where they lead.
  */

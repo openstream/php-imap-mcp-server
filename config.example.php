@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * php-imap-mcp configuration (SPEC.md 7, 8).
+ * php-imap-mcp-server configuration (SPEC.md 7, 8).
  *
  * Users sign in on the server's login page with their mail address and password; the server checks them with
  * an actual IMAP login and seals them into the tokens it issues. No mail password is stored in this file.
@@ -15,16 +15,20 @@ declare(strict_types=1);
 
 $tokenKey = getenv('MCP_TOKEN_KEY');
 $clientSecretHash = getenv('MCP_CLAUDE_SECRET_HASH');
+$bridgeSecretHash = getenv('MCP_BRIDGE_SECRET_HASH');
 
 return [
     'auth' => [
         'oauth' => [
-            // Canonical MCP endpoint; the trailing slash is not required by this local fork.
+            // Canonical MCP endpoint, exactly as registered in the clients.
             'resource' => 'https://mcp.example.com/mcp',
             // Create with: php bin/generate-key.php. Replacing it signs every user out.
             'key' => $tokenKey === false ? '' : $tokenKey,
             'imap' => ['host' => 'mail.example.net', 'port' => 993, 'encryption' => 'ssl'],
-            // The exact mailbox restriction is enforced in addition to the domain.
+            // SMTP (implicit TLS) and ManageSieve (STARTTLS) default to the IMAP host and ports 465 / 4190.
+            // 'smtp' => ['host' => 'smtp.example.net', 'port' => 465],
+            // 'sieve' => ['host' => 'mail.example.net', 'port' => 4190],
+            // Only these domains may sign in; allowed_emails (optional) narrows it to exact addresses.
             'allowed_email_domains' => ['example.com'],
             'allowed_emails' => ['user@example.com'],
             'access_ttl_sec' => 3600,
@@ -41,11 +45,21 @@ return [
                     'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'],
                     'name' => 'Claude',
                 ],
+                // A cloud OAuth bridge without fixed outgoing IPs (e.g. for ChatGPT). any_source_ip lets this one
+                // confidential client use the token endpoint and /mcp from anywhere; its secret replaces the
+                // IP check. Other clients stay bound to allowed_ips.
+                // [
+                //     'id' => 'chatgpt-bridge',
+                //     'secret_hash' => $bridgeSecretHash === false ? '' : $bridgeSecretHash,
+                //     'redirect_uris' => ['https://bridge.example.org/oauth/callback'],
+                //     'name' => 'ChatGPT bridge',
+                //     'any_source_ip' => true,
+                // ],
             ],
             'folders' => ['drafts' => null, 'sent' => null], // null = detect from special-use flags
         ],
         // The login page is not IP-restricted; this applies to the MCP, token and metadata endpoints.
-        // LOCAL PREPARATION ONLY: loopback is allowed. Set verified client IP ranges before deployment.
+        // Example: loopback only. Set verified client IP ranges before deployment.
         // claude.ai connects from Anthropic's outbound ranges: https://platform.claude.com/docs/en/api/ip-addresses
         // Empty = no restriction (a warning is shown). Clients that connect from your own device (Claude Code)
         // need your IP here instead.
@@ -66,7 +80,8 @@ return [
         'list_rules' => false,
         'preview_rule' => false,
         'create_rule' => false,
-        'set_flags' => false,
+        'set_flags' => false, // not implemented
+        // Moves up to 50 emails per call with IMAP UID MOVE; never deletes or expunges.
         'move_email' => false,
     ],
     'policy' => [
@@ -76,7 +91,10 @@ return [
         'deny_move_to_trash' => true,
     ],
     'runtime' => [
-        'timezone' => 'Europe/Zurich',
+        'timezone' => 'Europe/Zurich', // default UTC
+        // Reply quote header and login page fallback: 'en' (default), 'de' (Swiss spelling) or 'ja'.
+        // The login page otherwise follows the browser's language.
+        'language' => 'en',
         'imap_timeout_sec' => 10,
         'request_budget_sec' => 25,
         'storage_dir' => __DIR__ . '/var', // audit log, lockout, used OAuth codes; outside public_html

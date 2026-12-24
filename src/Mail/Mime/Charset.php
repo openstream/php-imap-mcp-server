@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Cartwright\ImapMcp\Mail\Mime;
 
 /**
- * Converts mail text in any charset to valid UTF-8 (SPEC.md 9 文字コード).
+ * Converts mail text in any charset to valid UTF-8 (SPEC.md 9 "Character encoding").
  *
  * Japanese charsets are mapped to their Microsoft variants, which are what Japanese mailers actually send
  * (①, ～, ㈱ and so on are outside plain Shift_JIS / ISO-2022-JP). Bytes that cannot be converted become

@@ -7,7 +7,7 @@ namespace Cartwright\ImapMcp\Tools;
 use DateTimeImmutable;
 
 /**
- * Checks tools/call arguments against the limits declared in a tool's inputSchema (SPEC.md 6 共通ルール).
+ * Checks tools/call arguments against the limits declared in a tool's inputSchema (SPEC.md 6 "Common rules").
  */
 final class Arguments
 {

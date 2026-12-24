@@ -73,6 +73,7 @@ final class Application { public static function run(string $path): void { echo 
     def deploy(self, revision=None, digest=None, code='401'):
         env = os.environ | {
             'MCP_DEPLOY_ROOT': str(self.root),
+            'MCP_HEALTH_URL': 'https://mcp.example.com/mcp',
             'PATH': str(self.fakebin) + os.pathsep + os.environ['PATH'],
             'TEST_HTTP_CODE': code,
         }

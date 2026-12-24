@@ -1,13 +1,15 @@
 #!/bin/sh
 # Invoked only after CI passes. Receives the production vendor archive on stdin.
 set -eu
-root=${MCP_DEPLOY_ROOT:-/mcp.example.com}
+# The receiver sets both for the installation (see bin/receive-deploy.sh and docs/deployment.md).
+root=${MCP_DEPLOY_ROOT:?MCP_DEPLOY_ROOT is required}
+health_url=${MCP_HEALTH_URL:?MCP_HEALTH_URL is required}
 revision=${1:-}
 digest=${2:-}
 case "$revision$digest" in *[!0-9a-f]*|'') exit 2 ;; esac
 [ "${#revision}" -eq 40 ] && [ "${#digest}" -eq 64 ] && [ "$#" -eq 2 ] || exit 2
 cd "$root"
-# The hosting provider's chroot mixes /usr/bin/git 2.41 with git-core/git 2.39. Use one binary
+# Some hosting chroots mix /usr/bin/git and git-core binaries of different versions. Use one binary
 # for built-in child commands as well. This deployment remote uses SSH, not HTTPS helpers.
 git_binary=$(command -v git)
 export GIT_EXEC_PATH="${git_binary%/*}"
@@ -67,7 +69,7 @@ ln -s "$release" "$next"
 mv -Tf "$next" .deploy/current
 switched=1
 status=$(curl --silent --show-error --connect-timeout 10 --max-time 25 \
-    --output "$body" --write-out '%{http_code}' https://mcp.example.com/mcp)
+    --output "$body" --write-out '%{http_code}' "$health_url")
 php -r '
 $response = json_decode(file_get_contents($argv[1]), true);
 $status = $argv[2];

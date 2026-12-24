@@ -51,7 +51,7 @@ use Closure;
 use Throwable;
 
 /**
- * Wires the server together and handles one HTTP request (SPEC.md 4 "1リクエストの処理の流れ").
+ * Wires the server together and handles one HTTP request (SPEC.md 4 "Request flow").
  */
 final class Application
 {
