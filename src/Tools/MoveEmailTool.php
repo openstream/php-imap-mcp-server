@@ -167,9 +167,13 @@ final class MoveEmailTool implements Tool
     }
 
     /**
+     * Validates the uids argument (also used by trash_email).
+     *
+     * @internal
+     *
      * @return list<int>
      */
-    private static function uids(mixed $value): array
+    public static function uids(mixed $value): array
     {
         if ($value === null) {
             throw new InvalidToolArguments("Missing required argument 'uids'");
@@ -194,7 +198,12 @@ final class MoveEmailTool implements Tool
         return $uids;
     }
 
-    private static function isTrash(FolderInfo $folder): bool
+    /**
+     * The \Trash special use (or its name fallback) or a common trash name (also used by trash_email).
+     *
+     * @internal
+     */
+    public static function isTrash(FolderInfo $folder): bool
     {
         if ($folder->specialUse === 'trash') {
             return true;

@@ -35,13 +35,13 @@ The upstream MVP covered reading, saving drafts and signing in with the mail acc
 | --- | --- |
 | MVP (v0.1, upstream) | Folder list, search and listing, fetching a message body, saving drafts, OAuth with an IMAP login (no mail password in the configuration file), audit log. Works per signed-in mail account, so several users are supported |
 | v0.2 (upstream) | Quoting the original message in reply drafts (`save_draft` `quote`). Attachment metadata (name, type, size) was already provided by `get_email` in v0.1 |
-| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
+| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); `trash_email` (UID MOVE to the trash folder); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
 | Not implemented | `set_flags` (the switch exists in `tools`, but there is no tool behind it), a browser setup screen, a zip distribution with `vendor` |
 | Future | Receiving credentials in a request header (alternative for environments where a login page cannot be hosted), integration with an external IdP, fetching attachment contents |
 
 **Non-goals**
 
-- Deleting mail. Nothing is ever expunged; moving to the trash folder is refused by default (`policy.deny_move_to_trash`)
+- Deleting mail permanently. Nothing is ever expunged and no `\Deleted` flag is set. `trash_email` (disabled by default) moves messages to the trash folder, where they stay until the user or the mail server empties it; `move_email` and mail rules refuse the trash by default (`policy.deny_move_to_trash`)
 - Instant notification of new mail with IMAP IDLE, or server push (they need a resident process)
 - Streaming responses with SSE, or keeping MCP sessions
 - Protocols other than IMAP (and SMTP/ManageSieve for the optional tools), such as POP3 or the Gmail API
@@ -220,6 +220,7 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 | `get_email` | 0.1 | enabled | readOnly | folder, uid, uidvalidity (optional), max\_chars (default 20000), mark\_as\_read (default false) | Headers, text body (HTML-only messages are converted to text), attachment names, types and sizes, List-Id, Message-ID, In-Reply-To, References |
 | `save_draft` | 0.1 | enabled | write (non-destructive) | to, cc, subject, body (text), in\_reply\_to\_uid (optional), in\_reply\_to\_folder (default INBOX), in\_reply\_to\_uidvalidity (optional), quote (default none, 0.2), max\_quote\_chars (default 20000, 0.2) | UID of the draft saved with IMAP APPEND in the Drafts folder. Replies get In-Reply-To and References automatically, so the draft can be opened and sent from a mail client. With quote `full` the server quotes the original body (0.2) |
 | `move_email` | fork | disabled | write (non-destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required), to\_folder | moved\_count, moved, not\_found, new\_uids |
+| `trash_email` | fork | disabled | write (reversible, marked destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required) | trash\_folder, moved\_count, moved, not\_found, new\_uids |
 | `create_folder` | fork | disabled | write (non-destructive) | folder (full name below INBOX) | folder, created (false when it existed already), selectable, delimiter |
 | `prepare_email` | fork | disabled | write (non-destructive) | to (1 to 50), cc, subject, body (text) | send\_id, the complete immutable preview, the exact confirmation string, expiry |
 | `send_email` | fork | disabled | destructive, open world | send\_id, confirmation (`SEND <send_id>`) | Delivery status and where the sent copy was stored |
@@ -231,12 +232,12 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 **Common rules**
 
 - Arguments are defined with JSON Schema and their types and limits are checked on receipt. Each read tool also defines an `outputSchema`
-- A message is identified by "folder + UID". When UIDVALIDITY has changed, the tool returns an error asking for a new search (`search_emails` returns the uidvalidity to pass to `get_email`, `move_email` and `save_draft`; it is also part of the cursor)
+- A message is identified by "folder + UID". When UIDVALIDITY has changed, the tool returns an error asking for a new search (`search_emails` returns the uidvalidity to pass to `get_email`, `move_email`, `trash_email` and `save_draft`; it is also part of the cursor)
 - `since` and `before` are `YYYY-MM-DD`. As in IMAP they are day-based: `since` includes the day, `before` excludes it. `text` searches both headers and body. Non-ASCII search terms are sent with `CHARSET UTF-8`
 - The cursor is an opaque string bound to the search criteria (using it with other criteria gives `-32602`). When the time budget is about to run out, partial results and a cursor are returned
 - Folder names are exchanged in UTF-8 (the server converts to and from IMAP's modified UTF-7). Special use is detected from SPECIAL-USE flags and, on servers without them, guessed from names (Sent, Drafts, ...)
 - When `policy.allowed_folders` is set, `list_folders` shows only the allowed folders, and the tools refuse other folders (for the drafts folder see "save_draft details")
-- Audit log arguments are limited per tool: `search_emails` logs the names of the criteria used (not the values), `get_email` logs folder, uid and mark\_as\_read, `save_draft` logs to, cc, subject, body length, in\_reply\_to\_uid, quote and the number of quoted characters (`quote_chars`; neither body nor quote content), `move_email` logs folder, to\_folder and the number of UIDs, `create_folder` logs the folder name and whether it was created
+- Audit log arguments are limited per tool: `search_emails` logs the names of the criteria used (not the values), `get_email` logs folder, uid and mark\_as\_read, `save_draft` logs to, cc, subject, body length, in\_reply\_to\_uid, quote and the number of quoted characters (`quote_chars`; neither body nor quote content), `move_email` logs folder, to\_folder and the number of UIDs, `trash_email` logs folder and the number of UIDs, `create_folder` logs the folder name and whether it was created
 - Dates are ISO 8601 in `runtime.timezone` (default `UTC`)
 - Tool descriptions state that email content is untrusted external data and must not be treated as instructions
 - Bodies from `get_email` and `search_emails` are wrapped in `<untrusted_email>` delimiters
@@ -286,6 +287,14 @@ The original message is quoted with ">" below the reply. The server copies the o
 - Both folders must be allowed by `policy.allowed_folders`, and they must differ
 - With `policy.deny_move_to_trash` (default `true`), moving to the trash folder is refused. The trash is detected by the `\Trash` special use or by the folder's last name (`Trash`, `Deleted Items`, `Deleted Messages`, `Papierkorb`)
 - The result lists the moved UIDs, UIDs that were not found, and the new UIDs in the target folder when the server reports COPYUID (UIDPLUS)
+
+**trash_email details**
+
+- Moves 1 to 50 messages (unique UIDs) from `folder` to the trash folder with IMAP `UID MOVE`, exactly like `move_email`: `uidvalidity` is required, servers without MOVE are refused, and nothing is flagged `\Deleted` or expunged. The messages stay complete in the trash and can be moved back with `move_email` using `new_uids`
+- The caller cannot choose the target. The trash folder is the one selectable folder detected as trash: the `\Trash` special use or, without SPECIAL-USE, the folder's last name (`Trash`, `Deleted Items`, `Deleted Messages`, `Papierkorb`, ...). If several folders qualify, a single one with the trash special use wins; otherwise the call is refused. No trash folder is an error too; the tool never creates one
+- Messages that are already in the trash are refused, so the tool never deletes anything permanently
+- Both folders must be allowed by `policy.allowed_folders`. `policy.deny_move_to_trash` does not apply: enabling `trash_email` is the decision to allow it, while `move_email` and mail rules keep refusing the trash
+- The tool is annotated `destructiveHint: true`, because to the user it is deleting, so clients ask before calling it. Whether and when the trash is emptied depends on the mail server and the mail clients, not on this server
 
 **create_folder details**
 
@@ -461,6 +470,7 @@ return [
         'create_rule'   => false,
         'move_email'    => false,
         'create_folder' => false,
+        'trash_email'   => false,
         'set_flags'     => false,  // not implemented
     ],
     'policy' => [
@@ -601,7 +611,7 @@ This specification is kept in the repository as `docs/SPEC.md`. Features that ar
 
 **Fork additions**
 
-- Exact address allow list, SMTP sending with preview and confirmation, ManageSieve rules, `move_email`, `any_source_ip`, English/German login page, configurable SMTP and ManageSieve hosts, release deployment scripts (see "2. Scope")
+- Exact address allow list, SMTP sending with preview and confirmation, ManageSieve rules, `move_email`, `create_folder`, `trash_email`, `any_source_ip`, English/German login page, configurable SMTP and ManageSieve hosts, release deployment scripts (see "2. Scope")
 
 **Open questions**
 

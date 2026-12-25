@@ -21,7 +21,9 @@ use Cartwright\ImapMcp\Policy\MailPolicy;
 use Cartwright\ImapMcp\Tests\Support\FakeSieve;
 use Cartwright\ImapMcp\Tests\Support\TempDirectory;
 use Cartwright\ImapMcp\Tools\CreateFolderTool;
+use Cartwright\ImapMcp\Tools\MoveEmailTool;
 use Cartwright\ImapMcp\Tools\SaveDraftTool;
+use Cartwright\ImapMcp\Tools\TrashEmailTool;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -41,6 +43,7 @@ use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 #[CoversClass(SaveDraftTool::class)]
 #[CoversClass(ReplyQuote::class)]
 #[CoversClass(CreateFolderTool::class)]
+#[CoversClass(TrashEmailTool::class)]
 final class ImapMailboxTest extends TestCase
 {
     private const FIXTURES = ['iso-2022-jp', 'shift_jis', 'html-only', 'attachment', 'euc-jp', 'reply'];
@@ -447,6 +450,60 @@ final class ImapMailboxTest extends TestCase
         } finally {
             $temp->remove();
         }
+    }
+
+    /**
+     * trash_email: UID MOVE into the trash folder, nothing expunged, and the email can be moved back.
+     */
+    public function testTrashEmailMovesToTheTrashAndCanBeRestored(): void
+    {
+        $imap = self::admin();
+        self::assertNotNull($imap);
+        $prefix = self::personalNamespace($imap);
+        $trash = null;
+        foreach ($this->mailbox->listFolders() as $info) {
+            $trash = $info->selectable && MoveEmailTool::isTrash($info) ? $info->name : $trash;
+        }
+        if ($trash === null) {
+            $trash = $prefix . 'Trash';
+            $imap->createFolder(ImapMailbox::encodeName($trash))->validatedData();
+        }
+        $source = $prefix . 'trash-source-' . bin2hex(random_bytes(3));
+        $imap->createFolder(ImapMailbox::encodeName($source))->validatedData();
+        $eml = (string) file_get_contents(dirname(__DIR__) . '/fixtures/mail/reply.eml');
+        $imap->appendMessage(ImapMailbox::encodeName($source), $eml)->validatedData();
+        $imap->appendMessage(ImapMailbox::encodeName($source), $eml)->validatedData();
+        $imap->logout();
+
+        $validity = $this->mailbox->search($source, new SearchCriteria())->uidValidity;
+        $trashBefore = count($this->mailbox->search($trash, new SearchCriteria())->uids);
+        $result = (new TrashEmailTool($this->mailbox, new MailPolicy()))
+            ->call(['folder' => $source, 'uids' => [1, 99], 'uidvalidity' => $validity])->toArray();
+        if (($result['isError'] ?? false) === true) {
+            self::assertStringContainsString('MOVE', json_encode($result, JSON_THROW_ON_ERROR));
+            self::assertSame([1, 2], $this->mailbox->search($source, new SearchCriteria())->uids, 'nothing changed');
+
+            return;
+        }
+        $structured = $result['structuredContent'];
+        self::assertSame($trash, $structured['trash_folder']);
+        self::assertSame([1], $structured['moved']);
+        self::assertSame([99], $structured['not_found']);
+        self::assertSame([2], $this->mailbox->search($source, new SearchCriteria())->uids);
+        $inTrash = $this->mailbox->search($trash, new SearchCriteria());
+        self::assertCount($trashBefore + 1, $inTrash->uids, 'the email is in the trash, not expunged');
+
+        // Restore with move_email (only moving into the trash is refused by policy, not out of it).
+        $newUid = $structured['new_uids'][0]['new_uid'] ?? max($inTrash->uids);
+        $restore = (new MoveEmailTool($this->mailbox, new MailPolicy()))->call([
+            'folder' => $trash, 'uids' => [$newUid], 'uidvalidity' => $inTrash->uidValidity, 'to_folder' => $source,
+        ])->toArray();
+        self::assertFalse($restore['isError'] ?? false, json_encode($restore, JSON_THROW_ON_ERROR));
+        self::assertCount(2, $this->mailbox->search($source, new SearchCriteria())->uids);
+
+        $again = (new TrashEmailTool($this->mailbox, new MailPolicy()))
+            ->call(['folder' => $trash, 'uids' => [1], 'uidvalidity' => $inTrash->uidValidity])->toArray();
+        self::assertTrue($again['isError'], 'emails already in the trash are refused');
     }
 
     public function testUnknownUidIsNull(): void

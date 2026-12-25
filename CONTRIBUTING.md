@@ -8,7 +8,7 @@ Thank you for your interest in php-imap-mcp-server. Issues and pull requests are
 
 - The specification is [docs/SPEC.md](docs/SPEC.md). It is the source of truth: a feature that is not in it is discussed in an issue first, and the specification is updated before the code.
 - Some changes are out of scope by design and will not be accepted:
-  - deleting mail or expunging folders
+  - deleting mail permanently (setting `\Deleted`, expunging) or deleting folders; `trash_email` only moves mail to the trash
   - sending mail without the preview and explicit confirmation step (`prepare_email` / `send_email`), or adding attachments, Bcc or free choice of the SMTP server
   - mail rules that forward, reply automatically, delete, or accept raw Sieve input
   - loosening a security default without discussion (for example enabling write tools by default, or weakening the IP restriction, the lockout or TLS certificate verification)

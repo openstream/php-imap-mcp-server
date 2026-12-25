@@ -85,6 +85,8 @@ return [
         'move_email' => false,
         // Creates one folder below INBOX (IMAP CREATE); the parent must exist. Never renames or deletes.
         'create_folder' => false,
+        // Moves up to 50 emails to the trash folder (UID MOVE); never deletes permanently or expunges.
+        'trash_email' => false,
     ],
     'policy' => [
         'allowed_folders' => [],

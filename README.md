@@ -12,7 +12,7 @@ It is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/ph
 - Built-in OAuth 2.1 authorization server: PKCE S256, pre-registered clients, refresh token rotation.
 - The mailbox password is checked with a real IMAP login and never stored on the server.
 - Stateless: every HTTP request is handled on its own, which suits FastCGI.
-- Nothing is ever deleted: no delete tool, no `EXPUNGE`, no overwriting of Sieve scripts.
+- Nothing is ever deleted permanently: no `EXPUNGE`, no `\Deleted` flag, no overwriting of Sieve scripts. `trash_email` only moves messages to the trash folder.
 - Supports MCP protocol versions `2026-07-28` (stateless) and `2025-11-25` (served without sessions).
 
 ## Tools
@@ -26,6 +26,7 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | `get_email` | on | Returns one message: headers, body as text (HTML converted), attachment list. Can mark it as read. |
 | `save_draft` | on | Saves a plain-text draft. Replies are threaded (`In-Reply-To`, `References`) and can quote the original. |
 | `move_email` | off | Moves up to 50 messages with IMAP `UID MOVE`. Refuses servers without `MOVE`; can refuse moves to trash. |
+| `trash_email` | off | Moves up to 50 messages to the trash folder with IMAP `UID MOVE`. The target is the server's trash folder, never chosen by the caller; messages already in the trash are refused. |
 | `create_folder` | off | Creates one folder below INBOX with IMAP `CREATE`; the parent must exist, an existing folder returns `created: false`. |
 | `prepare_email` | off | Creates an immutable 15-minute send preview. Sends nothing. See [docs/sending.md](docs/sending.md). |
 | `send_email` | off | Sends exactly one prepared preview after confirmation, then stores a copy in Sent. |
@@ -48,7 +49,7 @@ Message IDs are IMAP UIDs together with the folder's `UIDVALIDITY`. Tools that a
 | Origin | A request carrying an `Origin` header must match `auth.allowed_origins` (DNS rebinding protection). The login form only accepts its own origin plus a CSRF cookie. |
 | Lockout | Failed logins are counted per IP and per mail address; failed client authentication at the token endpoint per IP. After `max_failures` within `window_sec` the source is banned for `ban_sec`. Invalid bearer tokens are logged but not counted. |
 | HTTPS | With an `https` resource, plain HTTP requests are refused (not redirected). |
-| No deletion | No tool deletes, renames or empties messages or folders and the server never issues `EXPUNGE`. `move_email` requires `UID MOVE`. |
+| No permanent deletion | No tool deletes permanently, renames or empties messages or folders, and the server never issues `EXPUNGE` or sets `\Deleted`. `trash_email` moves messages to the trash, from where they can be moved back. `move_email` and `trash_email` require `UID MOVE`. |
 | Confirmations | `send_email` and `create_rule` require a prior preview and an exact confirmation string (`SEND <id>`, `CREATE <id>`). Previews are bound to the account, OAuth client and grant, and expire after 15 minutes. |
 | Untrusted content | Mail content and Sieve source are returned as untrusted data; tool descriptions tell the model not to follow instructions found in them. |
 | Audit | Every tool call and OAuth event is written to a JSON Lines audit log (no passwords, bodies or confirmation strings), kept 30 days. |
@@ -214,6 +215,6 @@ CI (`.github/workflows/ci.yml`) runs coding style, PHPStan, `composer audit --lo
 
 ## Credits and license
 
-This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/php-imap-mcp) (see [NOTICE](NOTICE) for the copyright holder), which provides the MCP server, the IMAP layer and the OAuth implementation. The fork adds the exact address allow list, per-client IP exceptions, SMTP sending, Sieve rule management, `move_email`, the English/German login page and release-based deployment.
+This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/php-imap-mcp) (see [NOTICE](NOTICE) for the copyright holder), which provides the MCP server, the IMAP layer and the OAuth implementation. The fork adds the exact address allow list, per-client IP exceptions, SMTP sending, Sieve rule management, `move_email`, `create_folder`, `trash_email`, the English/German login page and release-based deployment.
 
 Licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
