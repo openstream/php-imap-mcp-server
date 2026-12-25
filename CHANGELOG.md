@@ -21,7 +21,7 @@ This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwr
 - English documentation: specification, OAuth guide and deployment guide.
 - `search_emails` and `get_email` return the `List-Id` header as `list_id`, and `search_emails` can filter by it, so newsletter rules can be checked against existing mail before they are created.
 - `create_folder`: creates one folder below INBOX with IMAP `CREATE`, using the server's hierarchy delimiter. Strict name validation, the parent must exist (no intermediate folders), an existing folder returns `created: false`, and the result is verified by listing the folders again. Disabled by default.
-- `trash_email`: moves up to 50 messages to the trash folder with IMAP `UID MOVE`. The server finds the trash folder (`\Trash` special use or a common trash name; several candidates or none are refused), `uidvalidity` is required, messages already in the trash are refused, and nothing is flagged `\Deleted` or expunged. `policy.deny_move_to_trash` keeps applying to `move_email` and rules. Disabled by default.
+- `trash_email`: moves up to 50 messages to the trash folder with IMAP `UID MOVE`. The server finds the trash folder (`\Trash` special use or a common trash name; several candidates or none are refused), `uidvalidity` is required, messages already in the trash are refused, and nothing is flagged `\Deleted` or expunged. `policy.trash_folder` names the trash folder when the server offers several candidates. `policy.deny_move_to_trash` keeps applying to `move_email` and rules. Disabled by default.
 - `preview_rule` accepts `rules`, a list of up to 20 rules that are syntax-checked together and activated with a single `create_rule` approval.
 
 ### Changed

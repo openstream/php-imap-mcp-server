@@ -93,6 +93,8 @@ return [
         'search_limit_max' => 50,
         'body_max_chars' => 20000,
         'deny_move_to_trash' => true,
+        // Target of trash_email. null = the folder with the \Trash special use or a common trash name.
+        'trash_folder' => null,
     ],
     'runtime' => [
         'timezone' => 'Europe/Zurich', // default UTC

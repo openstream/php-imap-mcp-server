@@ -115,6 +115,30 @@ final class TrashEmailToolTest extends TestCase
         self::assertSame([], $this->mailbox->moves);
     }
 
+    public function testTheConfiguredTrashFolderResolvesSeveralCandidates(): void
+    {
+        $this->mailbox->folders[] = new FolderInfo('INBOX.Deleted Messages', '.', 'trash', true);
+        $this->mailbox->uidValidity['INBOX.Deleted Messages'] = 400;
+        self::assertTrue($this->tool()->call(['uids' => [11], 'uidvalidity' => 100])->toArray()['isError']);
+
+        $result = $this->tool(new MailPolicy(trashFolder: 'INBOX.Deleted Messages'))
+            ->call(['uids' => [11], 'uidvalidity' => 100])->structured;
+
+        self::assertSame('INBOX.Deleted Messages', $result['trash_folder'] ?? null);
+        self::assertSame('INBOX.Deleted Messages', $this->mailbox->moves[0]['toFolder']);
+    }
+
+    public function testAMissingConfiguredTrashFolderIsRefusedWithoutFallback(): void
+    {
+        $result = $this->tool(new MailPolicy(trashFolder: 'INBOX.Papierkorb'))
+            ->call(['uids' => [11], 'uidvalidity' => 100])->toArray();
+
+        self::assertTrue($result['isError']);
+        $text = json_encode($result, JSON_THROW_ON_ERROR);
+        self::assertStringContainsString("'INBOX.Papierkorb' does not exist", $text);
+        self::assertSame([], $this->mailbox->moves, 'no fallback to the detected INBOX.Trash');
+    }
+
     public function testEmailsAlreadyInTheTrashAreRefused(): void
     {
         $result = $this->tool()->call(['folder' => 'INBOX.Trash', 'uids' => [1], 'uidvalidity' => 300])->toArray();

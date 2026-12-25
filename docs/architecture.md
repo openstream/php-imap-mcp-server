@@ -61,7 +61,7 @@ Each HTTP request is a separate PHP run. Nothing is kept in the FastCGI worker b
 | MIME helpers | `src/Mail/Mime/` | Header decoding, charsets, HTML to text, draft building (Message-ID, `In-Reply-To`, `References`), reply quotes. |
 | Tools | `src/Tools/` | `ListFoldersTool`, `SearchEmailsTool`, `GetEmailTool`, `SaveDraftTool`, `MoveEmailTool`, `TrashEmailTool`, `CreateFolderTool`, `OutgoingMailTool` (`prepare_email`, `send_email`), `RulesTool` (`list_rules`, `preview_rule`, `create_rule`). |
 | `ToolPolicy` | `src/Policy/ToolPolicy.php` | Which tools exist and are enabled. Secure defaults: read tools and `save_draft` on, everything else off. |
-| `MailPolicy` | `src/Policy/MailPolicy.php` | Folder allow list, search and body limits, `deny_move_to_trash`. |
+| `MailPolicy` | `src/Policy/MailPolicy.php` | Folder allow list, search and body limits, `deny_move_to_trash`, `trash_folder`. |
 | `OutgoingMail`, `SendQueue`, `SmtpSender` | `src/Mail/Smtp/` | Preview, confirmation, persistent outbox, SMTP via Symfony Mailer. See [sending.md](sending.md). |
 | `RuleService`, `RuleStorage`, `NetSieveClient`, `PinnedNetSieve` | `src/Mail/Sieve/` | Sieve rule preview and activation over ManageSieve via pear/net_sieve. See [rules.md](rules.md). |
 | `JsonLinesAuditLogger` | `src/Log/` | Audit log, one JSON Lines file per day. |

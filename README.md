@@ -147,7 +147,7 @@ The issuer is the resource URL without a trailing slash. See [docs/oauth.md](doc
 | `auth.oauth` | `resource`, `key`, `imap` (host, port, encryption), `allowed_email_domains`, `allowed_emails`, `access_ttl_sec` (default 3600), `refresh_ttl_days` (default 30, extended on each refresh), `clients`, `folders` (`drafts`/`sent`, `null` = detect via special use), `smtp` and `sieve` (host/port, host defaults to the IMAP host). |
 | `auth` | `allowed_ips` (IPs or CIDR; empty = any, with a warning), `allowed_origins`, `lockout` (`max_failures`, `window_sec`, `ban_sec`). |
 | `tools` | One boolean per tool. |
-| `policy` | `allowed_folders` (empty = all), `search_limit_max` (max 50), `body_max_chars`, `deny_move_to_trash` (default `true`). |
+| `policy` | `allowed_folders` (empty = all), `search_limit_max` (max 50), `body_max_chars`, `deny_move_to_trash` (default `true`), `trash_folder` (target of `trash_email`; default `null` = detected). |
 | `runtime` | `timezone`, `imap_timeout_sec`, `request_budget_sec`, `storage_dir` (default `var/` next to `config.php`), `log_level`, `language`. |
 
 A client entry has `id`, `secret_hash` (`sha256:...` or `null` for a public PKCE-only client), `redirect_uris` (https, or http on localhost), optional `name`, and optional `any_source_ip` (only allowed together with `secret_hash`).

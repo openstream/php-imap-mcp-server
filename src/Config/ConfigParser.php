@@ -36,7 +36,9 @@ final class ConfigParser
     private const CLIENT_KEYS = ['id', 'secret_hash', 'redirect_uris', 'name', 'any_source_ip'];
     private const DOMAIN_PATTERN = '/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/';
     private const LOCKOUT_KEYS = ['max_failures', 'window_sec', 'ban_sec'];
-    private const POLICY_KEYS = ['allowed_folders', 'search_limit_max', 'body_max_chars', 'deny_move_to_trash'];
+    private const POLICY_KEYS = [
+        'allowed_folders', 'search_limit_max', 'body_max_chars', 'deny_move_to_trash', 'trash_folder',
+    ];
     private const RUNTIME_KEYS = [
         'timezone', 'imap_timeout_sec', 'request_budget_sec', 'storage_dir', 'log_level', 'language',
     ];
@@ -430,12 +432,18 @@ final class ConfigParser
             $this->errors[] = 'policy.deny_move_to_trash must be true or false';
             $denyTrash = $defaults->denyMoveToTrash;
         }
+        $trashFolder = $raw['trash_folder'] ?? null;
+        if ($trashFolder !== null && (!is_string($trashFolder) || $trashFolder === '' || strlen($trashFolder) > 255)) {
+            $this->errors[] = 'policy.trash_folder must be a folder name (1 to 255 bytes) or null';
+            $trashFolder = null;
+        }
 
         return new MailPolicy(
             $allowedFolders,
             $this->int($raw, 'search_limit_max', $defaults->searchLimitMax, 1, 50, 'policy.'),
             $this->int($raw, 'body_max_chars', $defaults->bodyMaxChars, 1, 200000, 'policy.'),
             $denyTrash,
+            $trashFolder,
         );
     }
 

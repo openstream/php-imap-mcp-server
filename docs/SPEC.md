@@ -291,7 +291,7 @@ The original message is quoted with ">" below the reply. The server copies the o
 **trash_email details**
 
 - Moves 1 to 50 messages (unique UIDs) from `folder` to the trash folder with IMAP `UID MOVE`, exactly like `move_email`: `uidvalidity` is required, servers without MOVE are refused, and nothing is flagged `\Deleted` or expunged. The messages stay complete in the trash and can be moved back with `move_email` using `new_uids`
-- The caller cannot choose the target. The trash folder is the one selectable folder detected as trash: the `\Trash` special use or, without SPECIAL-USE, the folder's last name (`Trash`, `Deleted Items`, `Deleted Messages`, `Papierkorb`, ...). If several folders qualify, a single one with the trash special use wins; otherwise the call is refused. No trash folder is an error too; the tool never creates one
+- The caller cannot choose the target. The trash folder is the one selectable folder detected as trash: the `\Trash` special use or, without SPECIAL-USE, the folder's last name (`Trash`, `Deleted Items`, `Deleted Messages`, `Papierkorb`, ...). If several folders qualify, a single one with the trash special use wins; otherwise the call is refused. `policy.trash_folder` names the trash folder explicitly and skips the detection (for servers that offer several candidates without SPECIAL-USE); if that folder does not exist, the call is refused without falling back. No trash folder is an error too; the tool never creates one
 - Messages that are already in the trash are refused, so the tool never deletes anything permanently
 - Both folders must be allowed by `policy.allowed_folders`. `policy.deny_move_to_trash` does not apply: enabling `trash_email` is the decision to allow it, while `move_email` and mail rules keep refusing the trash
 - The tool is annotated `destructiveHint: true`, because to the user it is deleting, so clients ask before calling it. Whether and when the trash is emptied depends on the mail server and the mail clients, not on this server
@@ -478,6 +478,7 @@ return [
         'search_limit_max'   => 50,      // 1 to 50
         'body_max_chars'     => 20000,   // 1 to 200000
         'deny_move_to_trash' => true,
+        'trash_folder'       => null,    // trash_email target; null = detect it
     ],
     'runtime' => [
         'timezone'           => 'UTC',   // default UTC

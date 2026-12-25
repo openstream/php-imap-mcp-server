@@ -11,12 +11,14 @@ final class MailPolicy
 {
     /**
      * @param list<string> $allowedFolders empty = all folders
+     * @param string|null $trashFolder the trash folder for trash_email; null = detect it
      */
     public function __construct(
         public readonly array $allowedFolders = [],
         public readonly int $searchLimitMax = 50,
         public readonly int $bodyMaxChars = 20000,
         public readonly bool $denyMoveToTrash = true,
+        public readonly ?string $trashFolder = null,
     ) {
     }
 

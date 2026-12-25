@@ -66,7 +66,8 @@ final class ConfigParserTest extends TestCase
                 'lockout' => ['max_failures' => 5, 'window_sec' => 60, 'ban_sec' => 120],
             ],
             'tools' => ['set_flags' => true, 'save_draft' => false],
-            'policy' => ['allowed_folders' => ['INBOX'], 'search_limit_max' => 20, 'deny_move_to_trash' => false],
+            'policy' => ['allowed_folders' => ['INBOX'], 'search_limit_max' => 20, 'deny_move_to_trash' => false,
+                'trash_folder' => 'INBOX.Trash'],
             'runtime' => ['timezone' => 'UTC', 'storage_dir' => 'data', 'log_level' => 'debug'],
         ]);
 
@@ -77,6 +78,7 @@ final class ConfigParserTest extends TestCase
         self::assertTrue($config->policy->isFolderAllowed('INBOX'));
         self::assertFalse($config->policy->isFolderAllowed('Archive'));
         self::assertFalse($config->policy->denyMoveToTrash);
+        self::assertSame('INBOX.Trash', $config->policy->trashFolder);
         self::assertSame('/nonexistent/data', $config->runtime->storageDir, 'relative to the config directory');
     }
 
@@ -123,6 +125,8 @@ final class ConfigParserTest extends TestCase
         yield 'search limit over 50' => [['policy' => ['search_limit_max' => 51]], 'policy.search_limit_max'];
         yield 'folders not list' => [['policy' => ['allowed_folders' => 'INBOX']], 'policy.allowed_folders'];
         yield 'trash flag not bool' => [['policy' => ['deny_move_to_trash' => 'yes']], 'deny_move_to_trash'];
+        yield 'empty trash folder' => [['policy' => ['trash_folder' => '']], 'policy.trash_folder'];
+        yield 'trash folder not string' => [['policy' => ['trash_folder' => ['INBOX.Trash']]], 'policy.trash_folder'];
         yield 'bad timezone' => [['runtime' => ['timezone' => 'Mars/Base']], 'runtime.timezone'];
         yield 'bad log level' => [['runtime' => ['log_level' => 'verbose']], 'runtime.log_level'];
         yield 'empty storage dir' => [['runtime' => ['storage_dir' => '']], 'runtime.storage_dir'];

@@ -13,9 +13,10 @@ use Cartwright\ImapMcp\Policy\MailPolicy;
  * trash_email (SPEC.md 6): moves up to MoveEmailTool::MAX_UIDS emails to the trash folder with IMAP UID MOVE.
  *
  * The emails stay complete and can be moved back: no \Deleted flag, no EXPUNGE, servers without MOVE are refused.
- * The trash folder is never given by the caller; it is the one folder marked as trash (\Trash special use or a
- * common trash name). No trash folder, or more than one, is an error. policy.deny_move_to_trash keeps applying to
- * move_email and mail rules; enabling this tool is the decision to allow moving to the trash.
+ * The trash folder is never given by the caller: it is policy.trash_folder or else the one folder marked as trash
+ * (\Trash special use or a common trash name). No trash folder, or more than one, is an error.
+ * policy.deny_move_to_trash keeps applying to move_email and mail rules; enabling this tool is the decision to
+ * allow moving to the trash.
  */
 final class TrashEmailTool implements Tool
 {
@@ -111,7 +112,7 @@ final class TrashEmailTool implements Tool
             return ToolResult::error(sprintf("Folder '%s' is not allowed by the server policy.", $folder));
         }
         try {
-            $trash = self::trashFolder($this->mailbox->listFolders());
+            $trash = self::trashFolder($this->mailbox->listFolders(), $this->policy->trashFolder);
             if (is_string($trash)) {
                 return ToolResult::error($trash);
             }
@@ -158,12 +159,24 @@ final class TrashEmailTool implements Tool
     }
 
     /**
-     * The single selectable trash folder, or an error message.
+     * The configured trash folder or the single detected one, or an error message.
      *
      * @param list<FolderInfo> $folders
      */
-    private static function trashFolder(array $folders): FolderInfo|string
+    private static function trashFolder(array $folders, ?string $configured): FolderInfo|string
     {
+        if ($configured !== null) {
+            foreach ($folders as $info) {
+                if ($info->name === $configured && $info->selectable) {
+                    return $info;
+                }
+            }
+
+            return sprintf(
+                "The configured trash folder '%s' does not exist. Nothing was moved.",
+                $configured,
+            );
+        }
         $candidates = array_values(array_filter(
             $folders,
             static fn (FolderInfo $info): bool => $info->selectable && MoveEmailTool::isTrash($info),
@@ -181,8 +194,8 @@ final class TrashEmailTool implements Tool
             }
 
             return sprintf(
-                'More than one folder looks like the trash (%s). Nothing was moved; the mailbox owner has to '
-                . 'mark one trash folder.',
+                'More than one folder looks like the trash (%s). Nothing was moved; set policy.trash_folder '
+                . 'in the server configuration.',
                 implode(', ', array_map(static fn (FolderInfo $info): string => $info->name, $candidates)),
             );
         }
