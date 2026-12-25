@@ -69,6 +69,14 @@ interface Mailbox
     public function move(string $folder, array $uids, string $toFolder, int $uidValidity): MoveResult;
 
     /**
+     * Creates one folder with IMAP CREATE. Nothing else: callers check the name, the parent and whether the folder
+     * already exists, and list the folders afterwards to verify the result.
+     *
+     * @param string $folder full UTF-8 name, using the server's hierarchy delimiter
+     */
+    public function createFolder(string $folder): void;
+
+    /**
      * Disconnects. Safe to call more than once and when never connected.
      */
     public function close(): void;

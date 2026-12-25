@@ -35,7 +35,7 @@ The upstream MVP covered reading, saving drafts and signing in with the mail acc
 | --- | --- |
 | MVP (v0.1, upstream) | Folder list, search and listing, fetching a message body, saving drafts, OAuth with an IMAP login (no mail password in the configuration file), audit log. Works per signed-in mail account, so several users are supported |
 | v0.2 (upstream) | Quoting the original message in reply drafts (`save_draft` `quote`). Attachment metadata (name, type, size) was already provided by `get_email` in v0.1 |
-| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
+| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
 | Not implemented | `set_flags` (the switch exists in `tools`, but there is no tool behind it), a browser setup screen, a zip distribution with `vendor` |
 | Future | Receiving credentials in a request header (alternative for environments where a login page cannot be hosted), integration with an external IdP, fetching attachment contents |
 
@@ -220,6 +220,7 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 | `get_email` | 0.1 | enabled | readOnly | folder, uid, uidvalidity (optional), max\_chars (default 20000), mark\_as\_read (default false) | Headers, text body (HTML-only messages are converted to text), attachment names, types and sizes, List-Id, Message-ID, In-Reply-To, References |
 | `save_draft` | 0.1 | enabled | write (non-destructive) | to, cc, subject, body (text), in\_reply\_to\_uid (optional), in\_reply\_to\_folder (default INBOX), in\_reply\_to\_uidvalidity (optional), quote (default none, 0.2), max\_quote\_chars (default 20000, 0.2) | UID of the draft saved with IMAP APPEND in the Drafts folder. Replies get In-Reply-To and References automatically, so the draft can be opened and sent from a mail client. With quote `full` the server quotes the original body (0.2) |
 | `move_email` | fork | disabled | write (non-destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required), to\_folder | moved\_count, moved, not\_found, new\_uids |
+| `create_folder` | fork | disabled | write (non-destructive) | folder (full name below INBOX) | folder, created (false when it existed already), selectable, delimiter |
 | `prepare_email` | fork | disabled | write (non-destructive) | to (1 to 50), cc, subject, body (text) | send\_id, the complete immutable preview, the exact confirmation string, expiry |
 | `send_email` | fork | disabled | destructive, open world | send\_id, confirmation (`SEND <send_id>`) | Delivery status and where the sent copy was stored |
 | `list_rules` | fork | disabled | readOnly | names\_only (default false) | Sieve script names, active script, sources and a state fingerprint; with names\_only only names, active name and capabilities |
@@ -235,7 +236,7 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 - The cursor is an opaque string bound to the search criteria (using it with other criteria gives `-32602`). When the time budget is about to run out, partial results and a cursor are returned
 - Folder names are exchanged in UTF-8 (the server converts to and from IMAP's modified UTF-7). Special use is detected from SPECIAL-USE flags and, on servers without them, guessed from names (Sent, Drafts, ...)
 - When `policy.allowed_folders` is set, `list_folders` shows only the allowed folders, and the tools refuse other folders (for the drafts folder see "save_draft details")
-- Audit log arguments are limited per tool: `search_emails` logs the names of the criteria used (not the values), `get_email` logs folder, uid and mark\_as\_read, `save_draft` logs to, cc, subject, body length, in\_reply\_to\_uid, quote and the number of quoted characters (`quote_chars`; neither body nor quote content), `move_email` logs folder, to\_folder and the number of UIDs
+- Audit log arguments are limited per tool: `search_emails` logs the names of the criteria used (not the values), `get_email` logs folder, uid and mark\_as\_read, `save_draft` logs to, cc, subject, body length, in\_reply\_to\_uid, quote and the number of quoted characters (`quote_chars`; neither body nor quote content), `move_email` logs folder, to\_folder and the number of UIDs, `create_folder` logs the folder name and whether it was created
 - Dates are ISO 8601 in `runtime.timezone` (default `UTC`)
 - Tool descriptions state that email content is untrusted external data and must not be treated as instructions
 - Bodies from `get_email` and `search_emails` are wrapped in `<untrusted_email>` delimiters
@@ -285,6 +286,15 @@ The original message is quoted with ">" below the reply. The server copies the o
 - Both folders must be allowed by `policy.allowed_folders`, and they must differ
 - With `policy.deny_move_to_trash` (default `true`), moving to the trash folder is refused. The trash is detected by the `\Trash` special use or by the folder's last name (`Trash`, `Deleted Items`, `Deleted Messages`, `Papierkorb`)
 - The result lists the moved UIDs, UIDs that were not found, and the new UIDs in the target folder when the server reports COPYUID (UIDPLUS)
+
+**create_folder details**
+
+- Creates exactly one folder with IMAP `CREATE`. The name is the full name below `INBOX`, written with the hierarchy delimiter the server reports for INBOX (for example `INBOX.Streaming` with `.`, `INBOX/Streaming` with `/`). Servers without a hierarchy below INBOX are refused
+- Strict name rules: no empty name parts, no parts starting or ending with spaces, no control or invisible format characters, no wildcards (`*`, `%`), no `"` or `\`, and no `/` or `.` unless that is the delimiter; at most 10 levels below INBOX and 255 characters. Other namespaces are refused
+- The parent folder must exist (it may be non-selectable). Parents are never created, so the call never creates more than one folder. A name that differs from an existing folder only in capitalisation is refused
+- The folder must be allowed by `policy.allowed_folders`
+- An existing folder is a success with `created: false` and no IMAP command. If `CREATE` fails because another client created the folder at the same moment, the result is the same. After `CREATE` the folder list is read again; if the folder is not listed, the call returns an error
+- The folder is not subscribed, renamed or deleted, and no messages or rules are changed. It can then be used by `search_emails`, `move_email` and `preview_rule` like any other folder
 
 **prepare_email / send_email details**
 
@@ -450,6 +460,7 @@ return [
         'preview_rule'  => false,
         'create_rule'   => false,
         'move_email'    => false,
+        'create_folder' => false,
         'set_flags'     => false,  // not implemented
     ],
     'policy' => [

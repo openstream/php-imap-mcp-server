@@ -83,6 +83,8 @@ return [
         'set_flags' => false, // not implemented
         // Moves up to 50 emails per call with IMAP UID MOVE; never deletes or expunges.
         'move_email' => false,
+        // Creates one folder below INBOX (IMAP CREATE); the parent must exist. Never renames or deletes.
+        'create_folder' => false,
     ],
     'policy' => [
         'allowed_folders' => [],

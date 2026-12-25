@@ -6,6 +6,7 @@ namespace Cartwright\ImapMcp\Tests\Integration;
 
 use Cartwright\ImapMcp\Auth\Account;
 use Cartwright\ImapMcp\Mail\Deadline;
+use Cartwright\ImapMcp\Mail\FolderInfo;
 use Cartwright\ImapMcp\Mail\Imap\ImapMailbox;
 use Cartwright\ImapMcp\Mail\Imap\ResponseParser;
 use Cartwright\ImapMcp\Mail\MailException;
@@ -14,7 +15,12 @@ use Cartwright\ImapMcp\Mail\MessageSummary;
 use Cartwright\ImapMcp\Mail\Mime\BodyPart;
 use Cartwright\ImapMcp\Mail\Mime\ReplyQuote;
 use Cartwright\ImapMcp\Mail\SearchCriteria;
+use Cartwright\ImapMcp\Mail\Sieve\RuleService;
+use Cartwright\ImapMcp\Mail\Sieve\RuleStorage;
 use Cartwright\ImapMcp\Policy\MailPolicy;
+use Cartwright\ImapMcp\Tests\Support\FakeSieve;
+use Cartwright\ImapMcp\Tests\Support\TempDirectory;
+use Cartwright\ImapMcp\Tools\CreateFolderTool;
 use Cartwright\ImapMcp\Tools\SaveDraftTool;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -34,6 +40,7 @@ use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 #[CoversClass(BodyPart::class)]
 #[CoversClass(SaveDraftTool::class)]
 #[CoversClass(ReplyQuote::class)]
+#[CoversClass(CreateFolderTool::class)]
 final class ImapMailboxTest extends TestCase
 {
     private const FIXTURES = ['iso-2022-jp', 'shift_jis', 'html-only', 'attachment', 'euc-jp', 'reply'];
@@ -378,6 +385,68 @@ final class ImapMailboxTest extends TestCase
         self::assertNull($summaries[1]->listId);
         $detail = $this->mailbox->message($folder, 1, 100, false, null);
         self::assertSame('Shop News <news.shop.example.com>', $detail?->listId);
+    }
+
+    public function testCreateFolderToolCreatesOnlyTheRequestedFolderBelowInbox(): void
+    {
+        $inbox = null;
+        foreach ($this->mailbox->listFolders() as $info) {
+            $inbox = $info->name === 'INBOX' ? $info : $inbox;
+        }
+        self::assertNotNull($inbox);
+        self::assertNotNull($inbox->delimiter);
+        $d = $inbox->delimiter;
+        $name = 'INBOX' . $d . 'mcp-create-' . bin2hex(random_bytes(3));
+        $tool = new CreateFolderTool($this->mailbox, new MailPolicy());
+
+        $created = $tool->call(['folder' => $name])->toArray();
+        self::assertFalse($created['isError'] ?? false, json_encode($created, JSON_THROW_ON_ERROR));
+        self::assertSame(
+            ['folder' => $name, 'created' => true, 'selectable' => true, 'delimiter' => $d],
+            $created['structuredContent'],
+        );
+        self::assertFalse($tool->call(['folder' => $name])->structured['created'] ?? true, 'idempotent');
+        self::assertTrue($tool->call(['folder' => $name . $d . 'Kind'])->structured['created'] ?? false);
+        $missingParent = $tool->call(['folder' => $name . $d . 'fehlt' . $d . 'Kind'])->toArray();
+        self::assertTrue($missingParent['isError']);
+        $names = array_map(static fn (FolderInfo $f): string => $f->name, $this->mailbox->listFolders());
+        self::assertNotContains($name . $d . 'fehlt', $names, 'no parent created as a side effect');
+
+        // The new folder is usable: search, move into it, and as a rule target.
+        $imap = self::admin();
+        self::assertNotNull($imap);
+        $source = self::personalNamespace($imap) . 'create-source-' . bin2hex(random_bytes(3));
+        $imap->createFolder(ImapMailbox::encodeName($source))->validatedData();
+        $imap->appendMessage(
+            ImapMailbox::encodeName($source),
+            (string) file_get_contents(dirname(__DIR__) . '/fixtures/mail/reply.eml'),
+        )->validatedData();
+        $imap->logout();
+        $before = $this->mailbox->search($name, new SearchCriteria());
+        self::assertSame([], $before->uids);
+        $validity = $this->mailbox->search($source, new SearchCriteria())->uidValidity;
+        try {
+            $this->mailbox->move($source, [1], $name, $validity);
+            self::assertCount(1, $this->mailbox->search($name, new SearchCriteria())->uids);
+        } catch (MailException $e) {
+            self::assertSame(MailException::moveUnsupported()->getMessage(), $e->getMessage());
+        }
+        $temp = new TempDirectory();
+        try {
+            $rules = new RuleService(
+                new FakeSieve(),
+                $this->mailbox,
+                new MailPolicy(),
+                new RuleStorage($temp->path . '/rules'),
+                'grant',
+                'test@example.com',
+            );
+            $preview = $rules->preview(['name' => 'New', 'header' => 'List-Id', 'value' => 'x', 'folder' => $name]);
+            self::assertIsString($preview['sieve']);
+            self::assertStringContainsString('fileinto ' . RuleService::quote($name), $preview['sieve']);
+        } finally {
+            $temp->remove();
+        }
     }
 
     public function testUnknownUidIsNull(): void

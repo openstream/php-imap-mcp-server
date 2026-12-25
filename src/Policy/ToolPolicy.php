@@ -27,6 +27,7 @@ final class ToolPolicy
         'create_rule' => false,
         'set_flags' => false,
         'move_email' => false,
+        'create_folder' => false,
     ];
 
     /** @var array<string, bool> */

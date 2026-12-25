@@ -139,6 +139,31 @@ final class FakeMailbox implements Mailbox
         return new MoveResult($moved, array_values(array_diff($uids, $existing)), $newUids);
     }
 
+    /** @var list<string> */
+    public array $created = [];
+    /** Simulates a server that answers CREATE with OK but does not create the folder. */
+    public bool $createIsNoop = false;
+    /** Simulates another client creating the folder just before our CREATE. */
+    public bool $createRaces = false;
+
+    public function createFolder(string $folder): void
+    {
+        $this->fail();
+        $this->created[] = $folder;
+        if ($this->createRaces) {
+            $this->folders[] = new FolderInfo($folder, '.', null, true);
+        }
+        foreach ($this->folders as $info) {
+            if ($info->name === $folder) {
+                throw MailException::serverError(); // like IMAP "NO [ALREADYEXISTS]"
+            }
+        }
+        if (!$this->createIsNoop) {
+            $this->folders[] = new FolderInfo($folder, '.', null, true);
+            $this->uidValidity[$folder] = 900 + count($this->created);
+        }
+    }
+
     public function close(): void
     {
         $this->closed = true;

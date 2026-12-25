@@ -59,7 +59,7 @@ Each HTTP request is a separate PHP run. Nothing is kept in the FastCGI worker b
 | `Mcp\Server`, `ProtocolVersion` | `src/Mcp/` | Stateless JSON-RPC over HTTP for protocol versions `2026-07-28` and `2025-11-25`. Body limit 1 MiB. |
 | `Mailbox`, `ImapMailbox` | `src/Mail/`, `src/Mail/Imap/` | IMAP access via webklex/php-imap: folders, search, fetch, append (drafts with `\Draft \Seen`, sent copies with `\Seen`), `UID MOVE` with `COPYUID` mapping. |
 | MIME helpers | `src/Mail/Mime/` | Header decoding, charsets, HTML to text, draft building (Message-ID, `In-Reply-To`, `References`), reply quotes. |
-| Tools | `src/Tools/` | `ListFoldersTool`, `SearchEmailsTool`, `GetEmailTool`, `SaveDraftTool`, `MoveEmailTool`, `OutgoingMailTool` (`prepare_email`, `send_email`), `RulesTool` (`list_rules`, `preview_rule`, `create_rule`). |
+| Tools | `src/Tools/` | `ListFoldersTool`, `SearchEmailsTool`, `GetEmailTool`, `SaveDraftTool`, `MoveEmailTool`, `CreateFolderTool`, `OutgoingMailTool` (`prepare_email`, `send_email`), `RulesTool` (`list_rules`, `preview_rule`, `create_rule`). |
 | `ToolPolicy` | `src/Policy/ToolPolicy.php` | Which tools exist and are enabled. Secure defaults: read tools and `save_draft` on, everything else off. |
 | `MailPolicy` | `src/Policy/MailPolicy.php` | Folder allow list, search and body limits, `deny_move_to_trash`. |
 | `OutgoingMail`, `SendQueue`, `SmtpSender` | `src/Mail/Smtp/` | Preview, confirmation, persistent outbox, SMTP via Symfony Mailer. See [sending.md](sending.md). |

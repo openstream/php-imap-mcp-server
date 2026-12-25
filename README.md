@@ -26,6 +26,7 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | `get_email` | on | Returns one message: headers, body as text (HTML converted), attachment list. Can mark it as read. |
 | `save_draft` | on | Saves a plain-text draft. Replies are threaded (`In-Reply-To`, `References`) and can quote the original. |
 | `move_email` | off | Moves up to 50 messages with IMAP `UID MOVE`. Refuses servers without `MOVE`; can refuse moves to trash. |
+| `create_folder` | off | Creates one folder below INBOX with IMAP `CREATE`; the parent must exist, an existing folder returns `created: false`. |
 | `prepare_email` | off | Creates an immutable 15-minute send preview. Sends nothing. See [docs/sending.md](docs/sending.md). |
 | `send_email` | off | Sends exactly one prepared preview after confirmation, then stores a copy in Sent. |
 | `list_rules` | off | Lists Sieve scripts (names only, or with source). |
@@ -47,7 +48,7 @@ Message IDs are IMAP UIDs together with the folder's `UIDVALIDITY`. Tools that a
 | Origin | A request carrying an `Origin` header must match `auth.allowed_origins` (DNS rebinding protection). The login form only accepts its own origin plus a CSRF cookie. |
 | Lockout | Failed logins are counted per IP and per mail address; failed client authentication at the token endpoint per IP. After `max_failures` within `window_sec` the source is banned for `ban_sec`. Invalid bearer tokens are logged but not counted. |
 | HTTPS | With an `https` resource, plain HTTP requests are refused (not redirected). |
-| No deletion | No tool deletes messages or folders and the server never issues `EXPUNGE`. `move_email` requires `UID MOVE`. |
+| No deletion | No tool deletes, renames or empties messages or folders and the server never issues `EXPUNGE`. `move_email` requires `UID MOVE`. |
 | Confirmations | `send_email` and `create_rule` require a prior preview and an exact confirmation string (`SEND <id>`, `CREATE <id>`). Previews are bound to the account, OAuth client and grant, and expire after 15 minutes. |
 | Untrusted content | Mail content and Sieve source are returned as untrusted data; tool descriptions tell the model not to follow instructions found in them. |
 | Audit | Every tool call and OAuth event is written to a JSON Lines audit log (no passwords, bodies or confirmation strings), kept 30 days. |

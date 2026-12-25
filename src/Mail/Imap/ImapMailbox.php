@@ -399,6 +399,13 @@ final class ImapMailbox implements Mailbox
         return new MoveResult($moved, $notFound, $newUids);
     }
 
+    public function createFolder(string $folder): void
+    {
+        $imap = $this->connection();
+        $raw = self::encodeName($folder);
+        $this->call(static fn () => $imap->createFolder($raw)->validatedData());
+    }
+
     public function close(): void
     {
         if ($this->imap !== null) {

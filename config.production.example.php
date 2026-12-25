@@ -68,6 +68,7 @@ return [
         'create_rule' => true,
         'set_flags' => false,
         'move_email' => true,
+        'create_folder' => true,
     ],
     'policy' => ['deny_move_to_trash' => true],
     'runtime' => [
