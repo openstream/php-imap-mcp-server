@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cartwright\ImapMcp\Tests\Unit\Tools;
 
 use Cartwright\ImapMcp\Auth\Account;
+use Cartwright\ImapMcp\Mail\AttachmentContent;
 use Cartwright\ImapMcp\Mail\FolderInfo;
 use Cartwright\ImapMcp\Mail\MailException;
 use Cartwright\ImapMcp\Mail\Smtp\OutgoingMail;
@@ -12,12 +13,14 @@ use Cartwright\ImapMcp\Mail\Smtp\SendQueue;
 use Cartwright\ImapMcp\Mail\Smtp\SmtpSender;
 use Cartwright\ImapMcp\Policy\MailPolicy;
 use Cartwright\ImapMcp\Tests\Support\FakeMailbox;
+use Cartwright\ImapMcp\Tests\Support\MailFixtures;
 use Cartwright\ImapMcp\Tests\Support\RecordingSender;
 use Cartwright\ImapMcp\Tests\Support\TempDirectory;
 use Cartwright\ImapMcp\Tools\InvalidToolArguments;
 use Cartwright\ImapMcp\Tools\OutgoingMailTool;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use DateTimeZone;
 use RuntimeException;
 use Symfony\Component\Mailer\Transport\Smtp\Stream\SocketStream;
 
@@ -205,10 +208,76 @@ final class OutgoingMailTest extends TestCase
         self::assertSame('user@example.com', $transport->getUsername());
     }
 
+    public function testForwardAndAttachmentsAreInThePreviewAndInTheSentMessage(): void
+    {
+        $this->mailbox->uidValidity['INBOX'] = 100;
+        $this->mailbox->details['INBOX'][7] = MailFixtures::detail(7, 'Originaltext');
+        $this->mailbox->attachmentContents['INBOX'][7] = [
+            new AttachmentContent('Offerte.pdf', 'application/pdf', '%PDF-1.7 offer'),
+        ];
+        $mail = new OutgoingMail(
+            $this->account,
+            $this->mailbox,
+            new MailPolicy(),
+            new SendQueue($this->temp->path . '/outbox'),
+            $this->sender,
+            'grant',
+            new DateTimeZone('Europe/Zurich'),
+            'de',
+        );
+        $preview = (new OutgoingMailTool($mail, false))->call([
+            'to' => ['marc@example.org'],
+            'body' => 'Zur Info.',
+            'forward_uid' => 7,
+            'forward_uidvalidity' => 100,
+            'attachments' => [['filename' => 'Liste.csv', 'content_type' => 'text/csv', 'base64' => 'YTtiCg==']],
+        ])->structured ?? [];
+
+        self::assertSame('WG: 打ち合わせの日程について', $preview['subject']);
+        $body = $preview['body'];
+        self::assertStringContainsString("Zur Info.\n\n---------- Weitergeleitete Nachricht ---------\n", $body);
+        self::assertStringContainsString("Von: 佐藤 花子 <hanako@example.com>\n", $body);
+        self::assertStringContainsString("\nDatum: Mo., 9. Nov. 2026 um 2:15 Uhr\n", $body);
+        self::assertStringContainsString("Originaltext\n", $preview['body']);
+        self::assertSame([
+            ['filename' => 'Offerte.pdf', 'content_type' => 'application/pdf', 'size' => 14,
+                'sha256' => hash('sha256', '%PDF-1.7 offer')],
+            ['filename' => 'Liste.csv', 'content_type' => 'text/csv', 'size' => 4, 'sha256' => hash('sha256', "a;b\n")],
+        ], $preview['attachments']);
+        self::assertStringContainsString('every attachment', $preview['instruction']);
+        self::assertCount(0, $this->sender->messages, 'nothing sent yet');
+
+        (new OutgoingMailTool($mail, true))->call($this->approval($preview));
+        self::assertCount(1, $this->sender->messages);
+        self::assertStringContainsString(base64_encode('%PDF-1.7 offer'), $this->sender->messages[0]);
+        self::assertStringContainsString('filename=Liste.csv', $this->sender->messages[0]);
+    }
+
+    public function testUnreadableForwardsAreToolErrorsAndBadAttachmentsInvalid(): void
+    {
+        $this->mailbox->uidValidity['INBOX'] = 100;
+        $this->mailbox->details['INBOX'][7] = MailFixtures::detail(7);
+        $changed = $this->prepare->call([
+            'to' => ['a@example.org'], 'subject' => 's', 'body' => 'b', 'forward_uid' => 7, 'forward_uidvalidity' => 99,
+        ]);
+        self::assertTrue($changed->isError);
+        self::assertStringContainsString('Nothing was prepared or sent', $changed->text);
+        self::assertSame([], $this->temp->glob('outbox/*.json'));
+
+        $this->expectException(InvalidToolArguments::class);
+        $this->prepare->call([
+            'to' => ['a@example.org'], 'subject' => 's', 'body' => 'b',
+            'attachments' => [['filename' => '../etc/passwd', 'base64' => 'eA==']],
+        ]);
+    }
+
     public function testAuditArgumentsExcludeBodyRecipientsAndConfirmation(): void
     {
         $args = ['body' => 'private', 'confirmation' => 'secret', 'to' => ['private@example.org']];
-        self::assertSame(['operation' => 'prepare_email'], $this->prepare->auditArguments($args));
+        self::assertSame(
+            ['operation' => 'prepare_email', 'attachment_count' => 0, 'forward_uid' => null],
+            $this->prepare->auditArguments($args),
+        );
         self::assertSame(['operation' => 'send_email'], $this->send->auditArguments($args));
     }
 

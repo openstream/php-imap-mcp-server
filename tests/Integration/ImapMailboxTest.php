@@ -597,6 +597,36 @@ final class ImapMailboxTest extends TestCase
         $this->mailbox->attachment(self::$folder, $uid, 1, 100, null);
     }
 
+    public function testForwardDraftCarriesTheOriginalAttachmentsByteForByte(): void
+    {
+        $original = $this->message('attachment');
+        $result = $this->draftTool()->call([
+            'to' => ['marc@example.org'],
+            'body' => 'Zur Info.',
+            'forward_uid' => self::$uids['attachment'],
+            'forward_folder' => self::$folder,
+            'forward_uidvalidity' => $original->uidValidity,
+            'attachments' => [['filename' => 'liste.csv', 'content_type' => 'text/csv', 'base64' => 'YTtiCjE7Mgo=']],
+        ]);
+
+        self::assertFalse($result->isError, $result->text);
+        $uid = $result->structured['uid'] ?? null;
+        self::assertIsInt($uid);
+        $draft = $this->mailbox->message(self::$drafts, $uid, 20000, false, null);
+        self::assertNotNull($draft);
+        self::assertStringStartsWith('Zur Info.', $draft->body);
+        self::assertStringContainsString('見積書を添付します。', $draft->body);
+        self::assertSame(['見積書.pdf', 'meeting notes.txt', 'liste.csv'], array_map(
+            static fn ($a): ?string => $a->filename,
+            $draft->attachments,
+        ));
+        $source = $this->mailbox->attachment(self::$folder, self::$uids['attachment'], 1, 1_000_000, null);
+        $copy = $this->mailbox->attachment(self::$drafts, $uid, 1, 1_000_000, null);
+        self::assertNotNull($source);
+        self::assertSame($source->content, $copy?->content);
+        self::assertSame("a;b\n1;2\n", $this->mailbox->attachment(self::$drafts, $uid, 3, 1000, null)?->content);
+    }
+
     public function testFindByMessageId(): void
     {
         $found = $this->mailbox->findByMessageId(self::$folder, 'reply-1@example.com');

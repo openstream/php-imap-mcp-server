@@ -285,6 +285,8 @@ final class Application
             new SendQueue($this->config->runtime->storageDir . '/outbox'),
             $sender,
             $account->email . "\n" . $principal->clientId . "\n" . $principal->grantId,
+            $this->config->runtime->timezone,
+            $this->config->runtime->language,
         );
         $rules = new RuleService(
             $sieve,

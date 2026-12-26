@@ -101,7 +101,8 @@ final class ReplyQuote
         };
     }
 
-    private static function date(DateTimeImmutable $local, string $language): string
+    /** @internal also used by ForwardQuote */
+    public static function date(DateTimeImmutable $local, string $language): string
     {
         $weekday = (int) $local->format('N') - 1;
 

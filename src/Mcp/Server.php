@@ -22,7 +22,8 @@ use Throwable;
  */
 final class Server
 {
-    public const MAX_BODY_BYTES = 1_048_576;
+    /** Room for base64 attachments of up to 5 MiB (AttachmentInput::MAX_BYTES) in one request. */
+    public const MAX_BODY_BYTES = 8_388_608;
     /** Freshness hint for server/discover and tools/list: the tool set changes only with the config. */
     public const LIST_TTL_MS = 300_000;
 

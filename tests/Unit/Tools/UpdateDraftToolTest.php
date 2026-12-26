@@ -63,7 +63,12 @@ final class UpdateDraftToolTest extends TestCase
         self::assertSame('draft-1@example.com', $out['message_id'], 'the Message-ID is kept');
         self::assertSame(['Marc <marc@example.org>'], $out['to']);
         self::assertSame('Offerte', $out['subject']);
-        self::assertSame(['Offerte.pdf'], $out['attachments']);
+        self::assertSame([[
+            'filename' => 'Offerte.pdf',
+            'content_type' => 'application/pdf',
+            'size' => 16,
+            'sha256' => hash('sha256', '%PDF-1.7 Offerte'),
+        ]], $out['attachments']);
         self::assertNull($out['warning']);
 
         self::assertCount(1, $this->mailbox->appended);
@@ -100,6 +105,27 @@ final class UpdateDraftToolTest extends TestCase
         $message = $this->mailbox->appended[0]['message'];
         self::assertStringContainsString('Alter Text', $message, 'body kept');
         self::assertStringNotContainsString('Offerte.pdf', $message);
+    }
+
+    public function testAddsAttachmentsAfterTheKeptOnes(): void
+    {
+        $this->mailbox->details['INBOX'][3] = MailFixtures::detail(3);
+        $this->mailbox->attachmentContents['INBOX'][3] = [new AttachmentContent('Plan.png', 'image/png', 'PNGDATA')];
+
+        $out = $this->tool()->call([
+            'uid' => 5,
+            'uidvalidity' => 200,
+            'attachments' => [
+                ['from' => ['uid' => 3, 'uidvalidity' => 100, 'index' => 1]],
+                ['filename' => 'Liste.csv', 'content_type' => 'text/csv', 'base64' => base64_encode("a;b\n1;2\n")],
+            ],
+        ])->structured ?? [];
+
+        self::assertSame(['Offerte.pdf', 'Plan.png', 'Liste.csv'], array_column($out['attachments'], 'filename'));
+        self::assertSame(hash('sha256', "a;b\n1;2\n"), $out['attachments'][2]['sha256']);
+        $message = $this->mailbox->appended[0]['message'];
+        self::assertStringContainsString(base64_encode('PNGDATA'), $message);
+        self::assertStringContainsString('filename=Liste.csv', $message);
     }
 
     public function testADraftChangedInTheMailClientIsNotOverwritten(): void

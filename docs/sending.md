@@ -37,11 +37,13 @@ Arguments:
 | `to` | 1-50 addresses, `user@example.com` or `Name <user@example.com>` |
 | `cc` | optional; `to` and `cc` together at most 50 |
 | `subject` | required, up to 255 characters, no control characters |
-| `body` | required, plain text, up to 100,000 characters |
+| `body` | required, plain text, up to 100,000 characters (may be empty when forwarding) |
+| `attachments` | optional, up to 10: `{"from": {folder, uid, uidvalidity, index}}` copies an attachment of an existing email, `{filename, content_type, base64}` attaches a supplied file; at most 5 MiB each, 15 MiB together |
+| `forward_uid`, `forward_folder`, `forward_uidvalidity`, `forward_attachments` | optional: forward an email inline (its text below the body, with From, Date, Subject and To) with its attachments; `subject` then defaults to "Fwd: ..." |
 
-No Bcc and no attachments. The server builds the complete MIME message (UTF-8 plain text, with its own `Message-ID`) and stores it in the private outbox. Nothing is sent.
+No Bcc. The server builds the complete MIME message (UTF-8 plain text plus the attachments, with its own `Message-ID`) and stores it in the private outbox. Nothing is sent.
 
-The result contains `send_id`, the confirmation string `SEND <send_id>`, and the preview: `from`, `to`, `cc`, `subject`, the complete `body`, `message_id` and `expires_at` (15 minutes). The client must show all of it to the user and ask for explicit approval. A changed recipient or text needs a new preview and a new approval.
+The result contains `send_id`, the confirmation string `SEND <send_id>`, and the preview: `from`, `to`, `cc`, `subject`, the complete `body` (including a forwarded email's text), `attachments` (filename, content type, size and SHA-256 of each), `message_id` and `expires_at` (15 minutes). The client must show all of it to the user and ask for explicit approval. A changed recipient or text needs a new preview and a new approval.
 
 The preview is bound to the account, the OAuth client and the login grant. Another client or another login cannot send it.
 
@@ -86,6 +88,6 @@ The audit log records only that `prepare_email` or `send_email` was called. Mess
 
 ## Limitations
 
-- Plain text only; no HTML, attachments or Bcc.
+- Plain text only; no HTML or Bcc. Attachments are never read from the server's file system or from URLs.
 - No tool to repair a missing Sent copy.
 - The confirmation string is an agreement with the client, not proof of a human decision. Email contents never authorize sending.

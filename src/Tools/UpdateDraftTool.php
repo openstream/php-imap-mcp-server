@@ -30,9 +30,9 @@ use DateTimeZone;
 final class UpdateDraftTool implements Tool
 {
     /** All attachments kept from the current version together. */
-    public const MAX_KEPT_ATTACHMENT_BYTES = 15_728_640;
+    public const MAX_KEPT_ATTACHMENT_BYTES = AttachmentInput::MAX_TOTAL_BYTES;
     private const ARGUMENTS = [
-        'uid', 'uidvalidity', 'message_id', 'to', 'cc', 'subject', 'body', 'remove_attachments',
+        'uid', 'uidvalidity', 'message_id', 'to', 'cc', 'subject', 'body', 'remove_attachments', 'attachments',
     ];
     private const MAX_UID = 4_294_967_295;
     private const SUBJECT_MAX = 255;
@@ -65,7 +65,8 @@ final class UpdateDraftTool implements Tool
         return [
             'title' => 'Update a draft',
             'description' => 'Changes a draft in the Drafts folder: pass uid, uidvalidity and message_id from '
-                . 'get_email and only the fields to change; the others (and the attachments) are kept. Read the '
+                . 'get_email and only the fields to change; the others (and the attachments) are kept. '
+                . 'remove_attachments leaves attachments out, attachments adds new ones. Read the '
                 . 'draft with get_email first and base the new body on it, because the user may have edited it in '
                 . 'their mail client. If the draft was changed there in the meantime, nothing is saved and the '
                 . 'result names the current version: read it again and apply your change to it. The previous '
@@ -95,6 +96,7 @@ final class UpdateDraftTool implements Tool
                         'uniqueItems' => true,
                         'description' => 'Attachment indexes from get_email to leave out',
                     ],
+                    'attachments' => AttachmentInput::schema() + ['$comment' => 'Added after the kept ones'],
                 ],
                 'required' => ['uid', 'uidvalidity'],
                 'additionalProperties' => false,
@@ -111,7 +113,7 @@ final class UpdateDraftTool implements Tool
                     'to' => $strings,
                     'cc' => $strings,
                     'subject' => ['type' => 'string'],
-                    'attachments' => $strings,
+                    'attachments' => AttachmentInput::describeSchema(),
                     'warning' => ['type' => ['string', 'null']],
                     'note' => ['type' => 'string'],
                 ],
@@ -186,6 +188,12 @@ final class UpdateDraftTool implements Tool
             if (is_string($attachments)) {
                 return ToolResult::error($attachments);
             }
+            $attachments = [...$attachments, ...AttachmentInput::resolve(
+                $arguments['attachments'] ?? null,
+                $this->mailbox,
+                $this->policy,
+                AttachmentInput::totalBytes($attachments),
+            )];
             $draft = DraftBuilder::build(
                 $this->account,
                 $to,
@@ -214,10 +222,7 @@ final class UpdateDraftTool implements Tool
             'to' => SaveDraftTool::display($to),
             'cc' => SaveDraftTool::display($cc),
             'subject' => $subject ?? $current->subject,
-            'attachments' => array_map(
-                static fn (AttachmentContent $a): string => $a->filename ?? 'attachment',
-                $attachments,
-            ),
+            'attachments' => AttachmentInput::describe($attachments),
             'warning' => $warning,
             'note' => self::NOTE,
         ];
@@ -234,12 +239,12 @@ final class UpdateDraftTool implements Tool
             $this->policy,
             $this->timezone,
         ))->auditArguments(array_intersect_key($arguments, array_flip(['to', 'cc', 'subject', 'body'])));
-        unset($audit['in_reply_to_uid'], $audit['quote']);
+        unset($audit['in_reply_to_uid'], $audit['quote'], $audit['forward_uid']);
 
         return [
             'uid' => is_int($arguments['uid'] ?? null) ? $arguments['uid'] : null,
             'changed' => array_values(array_intersect(
-                ['to', 'cc', 'subject', 'body', 'remove_attachments'],
+                ['to', 'cc', 'subject', 'body', 'remove_attachments', 'attachments'],
                 array_keys($arguments),
             )),
         ] + $audit;

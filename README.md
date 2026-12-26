@@ -25,13 +25,13 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | `search_emails` | on | Searches one folder by from, to, subject, text, List-Id, date range or unread state; newest first, paginated. |
 | `get_email` | on | Returns one message: headers, body as text (HTML converted), attachment list. Can mark it as read. |
 | `get_attachment` | off | Returns one attachment (at most 5 MB): text as text, PNG/JPEG/GIF/WebP as images, other files as a base64 resource. Content is untrusted. |
-| `save_draft` | on | Saves a plain-text draft. Replies are threaded (`In-Reply-To`, `References`) and can quote the original. |
+| `save_draft` | on | Saves a plain-text draft. Replies are threaded (`In-Reply-To`, `References`) and can quote the original. Can forward an email inline with its attachments and attach files (from other emails or supplied as base64). |
 | `update_draft` | off | Changes a draft; fields not given (and the attachments) are kept. If the user changed the draft in their mail client since it was read, nothing is saved and the current version is named. The new version is saved first, then the old one is moved to the trash. |
 | `move_email` | off | Moves up to 50 messages with IMAP `UID MOVE`. Refuses servers without `MOVE`; can refuse moves to trash. |
 | `trash_email` | off | Moves up to 50 messages to the trash folder with IMAP `UID MOVE`. The target is the server's trash folder, never chosen by the caller; messages already in the trash are refused. |
 | `create_folder` | off | Creates one folder below INBOX with IMAP `CREATE`; the parent must exist, an existing folder returns `created: false`. |
 | `set_flags` | off | Marks up to 50 messages as read/unread, flagged or answered with IMAP `UID STORE`. Never touches `\Deleted` or `\Draft`. |
-| `prepare_email` | off | Creates an immutable 15-minute send preview. Sends nothing. See [docs/sending.md](docs/sending.md). |
+| `prepare_email` | off | Creates an immutable 15-minute send preview, optionally with attachments or a forwarded email; the preview lists every attachment. Sends nothing. See [docs/sending.md](docs/sending.md). |
 | `send_email` | off | Sends exactly one prepared preview after confirmation, then stores a copy in Sent. |
 | `list_rules` | off | Lists Sieve scripts (names only, or with source). |
 | `preview_rule` | off | Builds and syntax-checks a new "header match -> move to folder" rule. Stores nothing on the server. |
@@ -223,6 +223,6 @@ CI (`.github/workflows/ci.yml`) runs coding style, PHPStan, `composer audit --lo
 
 ## Credits and license
 
-This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/php-imap-mcp) (see [NOTICE](NOTICE) for the copyright holder), which provides the MCP server, the IMAP layer and the OAuth implementation. The fork adds the exact address allow list, per-client IP exceptions, SMTP sending, Sieve rule management, `move_email`, `create_folder`, `trash_email`, the English/German login page and release-based deployment.
+This project is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/php-imap-mcp) (see [NOTICE](NOTICE) for the copyright holder), which provides the MCP server, the IMAP layer and the OAuth implementation. The fork adds the exact address allow list, per-client IP exceptions, SMTP sending, Sieve rule management, `move_email`, `create_folder`, `trash_email`, `set_flags`, `update_draft`, attachments and forwarding, `get_attachment`, `server_capabilities`, the English/German login page and release-based deployment.
 
 Licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

@@ -6,6 +6,7 @@ namespace Cartwright\ImapMcp\Tests\Unit\Tools;
 
 use Cartwright\ImapMcp\Auth\Account;
 use Cartwright\ImapMcp\Mail\Address;
+use Cartwright\ImapMcp\Mail\AttachmentContent;
 use Cartwright\ImapMcp\Mail\FolderInfo;
 use Cartwright\ImapMcp\Mail\MailException;
 use Cartwright\ImapMcp\Mail\MessageDetail;
@@ -394,6 +395,7 @@ final class SaveDraftToolTest extends TestCase
                 'body_chars' => 5,
                 'in_reply_to_uid' => 7,
                 'quote' => 'full',
+                'forward_uid' => null,
             ],
             $audit,
         );
@@ -408,6 +410,73 @@ final class SaveDraftToolTest extends TestCase
         self::assertFalse($definition['annotations']['readOnlyHint']);
         self::assertFalse($definition['annotations']['destructiveHint']);
         self::assertArrayNotHasKey('bcc', $definition['inputSchema']['properties']);
+    }
+
+    public function testForwardsInlineWithTheAttachments(): void
+    {
+        $this->mailbox->details['INBOX'][7] = MailFixtures::detail(7, "元の本文\n2行目");
+        $this->mailbox->attachmentContents['INBOX'][7] = [
+            new AttachmentContent('見積書.pdf', 'application/pdf', '%PDF-1.4 quote'),
+        ];
+
+        $out = $this->structured($this->tool()->call([
+            'to' => ['marc@example.org'],
+            'body' => 'ご参考までに。',
+            'forward_uid' => 7,
+            'forward_uidvalidity' => 100,
+            'attachments' => [['filename' => 'memo.txt', 'content_type' => 'text/plain', 'base64' => 'bWVtbw==']],
+        ]));
+
+        self::assertTrue($out['forwarded']);
+        self::assertSame('Fwd: 打ち合わせの日程について', $out['subject']);
+        self::assertNull($out['in_reply_to'], 'a forward does not join the thread');
+        self::assertSame(['見積書.pdf', 'memo.txt'], array_column($out['attachments'], 'filename'));
+        self::assertSame(hash('sha256', '%PDF-1.4 quote'), $out['attachments'][0]['sha256']);
+        $raw = $this->mailbox->appended[0]['message'];
+        $message = str_replace("\r\n", "\n", quoted_printable_decode($raw));
+        self::assertStringContainsString("ご参考までに。\n\n---------- 転送メッセージ ---------\n", $message);
+        self::assertStringContainsString('差出人: 佐藤 花子 <hanako@example.com>', $message);
+        self::assertStringContainsString("件名: 打ち合わせの日程について\n", $message);
+        self::assertStringContainsString("元の本文\n2行目", $message);
+        self::assertStringContainsString(base64_encode('%PDF-1.4 quote'), $raw);
+        self::assertStringContainsString(base64_encode('memo'), $raw);
+    }
+
+    public function testForwardingWithoutAttachmentsAndInvalidCombinations(): void
+    {
+        $this->mailbox->details['INBOX'][7] = MailFixtures::detail(7);
+        $out = $this->structured($this->tool()->call([
+            'to' => ['marc@example.org'],
+            'body' => '',
+            'subject' => 'Eigener Betreff',
+            'forward_uid' => 7,
+            'forward_uidvalidity' => 100,
+            'forward_attachments' => false,
+        ]));
+        self::assertSame([], $out['attachments']);
+        self::assertSame('Eigener Betreff', $out['subject']);
+
+        $invalid = [
+            ['to' => ['a@example.org'], 'body' => 'x', 'forward_uid' => 7],
+            ['to' => ['a@example.org'], 'body' => 'x', 'forward_uidvalidity' => 100],
+            ['body' => 'x', 'in_reply_to_uid' => 7, 'forward_uid' => 7, 'forward_uidvalidity' => 100],
+            ['to' => ['a@example.org'], 'body' => 'x', 'forward_uid' => 8, 'forward_uidvalidity' => 100],
+            ['to' => ['a@example.org'], 'body' => 'x', 'attachments' => [['filename' => 'a', 'base64' => '%%%']]],
+        ];
+        foreach ($invalid as $arguments) {
+            try {
+                $this->tool()->call($arguments);
+                self::fail('Expected InvalidToolArguments for ' . json_encode($arguments));
+            } catch (InvalidToolArguments) {
+                self::addToAssertionCount(1);
+            }
+        }
+        self::assertCount(1, $this->mailbox->appended);
+
+        $error = $this->tool()->call([
+            'to' => ['a@example.org'], 'body' => 'x', 'forward_uid' => 7, 'forward_uidvalidity' => 101,
+        ]);
+        self::assertTrue($error->isError, 'a changed uidvalidity is a tool error');
     }
 
     private function tool(?string $draftsFolder = null, ?MailPolicy $policy = null): SaveDraftTool

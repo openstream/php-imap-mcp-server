@@ -56,7 +56,7 @@ Each HTTP request is a separate PHP run. Nothing is kept in the FastCGI worker b
 | `Sealer` | `src/Auth/OAuth/Sealer.php` | XChaCha20-Poly1305 sealing of codes, tokens and login requests. The token type is bound as associated data, so one kind can never be used as another. |
 | `IdStore` | `src/Auth/OAuth/IdStore.php` | One-time markers: used codes, used refresh tokens, revoked grants. |
 | `Metadata` | `src/Auth/OAuth/Metadata.php` | RFC 9728 and RFC 8414 discovery documents. No registration endpoint. |
-| `Mcp\Server`, `ProtocolVersion` | `src/Mcp/` | Stateless JSON-RPC over HTTP for protocol versions `2026-07-28` and `2025-11-25`. Body limit 1 MiB. |
+| `Mcp\Server`, `ProtocolVersion` | `src/Mcp/` | Stateless JSON-RPC over HTTP for protocol versions `2026-07-28` and `2025-11-25`. Body limit 8 MiB (room for one base64 attachment of 5 MiB). |
 | `Mailbox`, `ImapMailbox` | `src/Mail/`, `src/Mail/Imap/` | IMAP access via webklex/php-imap: folders, search, fetch (one attachment at a time, size-limited), Message-ID lookup, append (drafts with `\Draft \Seen`, sent copies with `\Seen`), `UID MOVE` with `COPYUID` mapping. |
 | MIME helpers | `src/Mail/Mime/` | Header decoding, charsets, HTML to text, draft building (Message-ID, `In-Reply-To`, `References`), reply quotes. |
 | Tools | `src/Tools/` | `ListFoldersTool`, `SearchEmailsTool`, `GetEmailTool`, `GetAttachmentTool`, `SaveDraftTool`, `UpdateDraftTool`, `MoveEmailTool`, `TrashEmailTool`, `SetFlagsTool`, `CreateFolderTool`, `OutgoingMailTool` (`prepare_email`, `send_email`), `RulesTool` (`list_rules`, `preview_rule`, `create_rule`), `ServerCapabilitiesTool`. |

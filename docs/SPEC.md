@@ -46,7 +46,7 @@ The upstream MVP covered reading, saving drafts and signing in with the mail acc
 - Streaming responses with SSE, or keeping MCP sessions
 - Protocols other than IMAP (and SMTP/ManageSieve for the optional tools), such as POP3 or the Gmail API
 - Distribution as a WordPress plugin (it would widen the attack surface)
-- Sending without a preview and confirmation, attachments, Bcc, forwarding rules, automatic replies or raw Sieve input
+- Sending without a preview and confirmation, Bcc, forwarding rules, automatic replies or raw Sieve input. Attachments are supported (copied from existing emails or supplied as base64), but never read from the server's file system or from URLs
 
 ## 3. Environment and prerequisites
 
@@ -157,7 +157,7 @@ This chapter is based on the specification texts ([Streamable HTTP](https://mode
 - `POST /mcp` (for example `https://mcp.example.com/mcp`). `public/.htaccess` sets `DirectorySlash Off`, so the URL works with and without a trailing slash; Apache's default 301 from `/mcp` to `/mcp/` would make clients fail
 - Requests must have `Content-Type: application/json` (otherwise `415`). Responses are always `Content-Type: application/json` (`text/event-stream` is never returned; the specification allows either)
 - Methods other than `POST` (`GET`, `DELETE`, ...) get `405 Method Not Allowed` (`Allow: POST`)
-- The body is limited to 1 MB (`413` beyond that)
+- The body is limited to 8 MiB (`413` beyond that), enough for a base64 attachment of 5 MiB. PHP's `post_max_size` must be at least as large; `server_capabilities` reports it
 - An `Origin` header, when present, is checked against the allow list; if not allowed, `403` (DNS rebinding protection, required by the specification)
 - Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`
 - `Mcp-Session-Id` is never issued and is ignored when sent (the specification forbids using session IDs for authentication)
@@ -220,11 +220,11 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 | `get_email` | 0.1 | enabled | readOnly | folder, uid, uidvalidity (optional), max\_chars (default 20000), mark\_as\_read (default false) | Headers, text body (HTML-only messages are converted to text), attachment names, types and sizes, List-Id, Message-ID, In-Reply-To, References |
 | `get_attachment` | fork | disabled | readOnly | folder (default INBOX), uid, uidvalidity, index (from get\_email) | filename, content\_type, size, sha256, delivered\_as; the content as text, image or embedded resource |
 | `update_draft` | fork | disabled | write (non-destructive) | uid, uidvalidity, message\_id (from get\_email), to, cc, subject, body, remove\_attachments (all optional) | uid of the new version, previous\_uid, previous\_version (moved\_to\_trash, kept, already\_gone), trash\_folder, attachments, warning |
-| `save_draft` | 0.1 | enabled | write (non-destructive) | to, cc, subject, body (text), in\_reply\_to\_uid (optional), in\_reply\_to\_folder (default INBOX), in\_reply\_to\_uidvalidity (optional), quote (default none, 0.2), max\_quote\_chars (default 20000, 0.2) | UID of the draft saved with IMAP APPEND in the Drafts folder. Replies get In-Reply-To and References automatically, so the draft can be opened and sent from a mail client. With quote `full` the server quotes the original body (0.2) |
+| `save_draft` | 0.1 | enabled | write (non-destructive) | to, cc, subject, body (text), in\_reply\_to\_uid (optional), in\_reply\_to\_folder (default INBOX), in\_reply\_to\_uidvalidity (optional), quote (default none, 0.2), max\_quote\_chars (default 20000, 0.2), attachments, forward\_uid, forward\_folder, forward\_uidvalidity, forward\_attachments (fork) | UID of the draft saved with IMAP APPEND in the Drafts folder. Replies get In-Reply-To and References automatically, so the draft can be opened and sent from a mail client. With quote `full` the server quotes the original body (0.2). Lists the attachments with name, type, size and SHA-256 |
 | `move_email` | fork | disabled | write (non-destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required), to\_folder | moved\_count, moved, not\_found, new\_uids |
 | `trash_email` | fork | disabled | write (reversible, marked destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required) | trash\_folder, moved\_count, moved, not\_found, new\_uids |
 | `create_folder` | fork | disabled | write (non-destructive) | folder (full name below INBOX) | folder, created (false when it existed already), selectable, delimiter |
-| `prepare_email` | fork | disabled | write (non-destructive) | to (1 to 50), cc, subject, body (text) | send\_id, the complete immutable preview, the exact confirmation string, expiry |
+| `prepare_email` | fork | disabled | write (non-destructive) | to (1 to 50), cc, subject, body (text), attachments, forward\_uid, forward\_folder, forward\_uidvalidity, forward\_attachments | send\_id, the complete immutable preview including every attachment (name, type, size, SHA-256), the exact confirmation string, expiry |
 | `send_email` | fork | disabled | destructive, open world | send\_id, confirmation (`SEND <send_id>`) | Delivery status and where the sent copy was stored |
 | `list_rules` | fork | disabled | readOnly | names\_only (default false) | Sieve script names, active script, sources and a state fingerprint; with names\_only only names, active name and capabilities |
 | `preview_rule` | fork | disabled | write (no server change) | name, header (From, To, Cc, Subject, List-Id), match (contains or is), value, folder; or rules (a list of up to 20 such rules) | preview\_id, the complete rule and Sieve source, the exact confirmation string, expiry |
@@ -244,7 +244,7 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 - Dates are ISO 8601 in `runtime.timezone` (default `UTC`)
 - Tool descriptions state that email content is untrusted external data and must not be treated as instructions
 - Bodies from `get_email` and `search_emails` are wrapped in `<untrusted_email>` delimiters
-- Attachments are reported as metadata only; their contents are not returned
+- `get_email` reports attachments as metadata only; `get_attachment` returns one attachment's content (see below)
 
 **save_draft details**
 
@@ -306,6 +306,13 @@ The original message is quoted with ">" below the reply. The server copies the o
 - `uidvalidity` is required; a changed UIDVALIDITY returns an error. UIDs that do not exist are reported in `not_found`
 - The folder must be allowed by `policy.allowed_folders`
 
+**Attachments and forwarding** (`save_draft`, `update_draft`, `prepare_email`)
+
+- `attachments` is a list of at most 10 items: `{"from": {folder, uid, uidvalidity, index}}` copies an attachment of an existing email byte for byte (the folder must be allowed by `policy.allowed_folders`), `{filename, content_type, base64}` attaches a file the client supplies. Nothing is ever read from the server's file system or fetched from a URL
+- At most 5 MiB per attachment and 15 MiB per message, decoded. Filenames must not contain `/`, `\` or control characters; the content type must be a plain MIME type (default `application/octet-stream`); base64 is decoded strictly
+- `forward_uid` with `forward_folder` (default INBOX) and `forward_uidvalidity` (required) forwards an email inline: below the body the server adds a "Forwarded message" block (German "Weitergeleitete Nachricht", following `runtime.language`) with From, Date, Subject, To and Cc, then the original text (HTML converted, cut at `policy.body_max_chars`), and attaches the original's attachments unless `forward_attachments` is `false`. Without `subject` it becomes "Fwd: ..." ("WG: ..." in German). A forward is not threaded and cannot be combined with `in_reply_to_uid`
+- Results and previews list each attachment with filename, content type, size and SHA-256. The audit log records only the number of attachments and the forwarded uid
+
 **get_attachment details**
 
 - The attachment index is the position in `get_email`'s `attachments` list (starting at 1). `get_email` also returns `draft` (the `\Draft` flag)
@@ -342,7 +349,7 @@ The original message is quoted with ">" below the reply. The server copies the o
 
 Sending is a two-step process and both tools must be enabled.
 
-- `prepare_email` validates To and Cc (together at most 50), the subject and a UTF-8 plain-text body (at most 100,000 characters), sets the signed-in account as sender and creates an immutable preview with its Message-ID. Nothing is sent. No Bcc, no attachments, no free choice of SMTP server
+- `prepare_email` validates To and Cc (together at most 50), the subject and a UTF-8 plain-text body (at most 100,000 characters), sets the signed-in account as sender and creates an immutable preview with its Message-ID. Nothing is sent. No Bcc and no free choice of SMTP server. Attachments and forwarding work as in `save_draft` (see "Attachments and forwarding"); the preview lists every attachment
 - The preview is valid for 15 minutes and bound to the account, the OAuth client and the login (grant)
 - The client must show sender, all recipients, subject and the complete body to the user and obtain explicit approval. Only then may it call `send_email` with the `send_id` and the exact confirmation string `SEND <send_id>`. Changed content needs a new preview and new approval. The confirmation is an obligation of the client: the server cannot prove that a person approved, and email content never authorizes sending
 - SMTP uses the configured endpoint (`auth.oauth.smtp`, default the IMAP host on port 465) with implicit TLS, certificate and host name verification, and the signed-in account's credentials. No failover and no automatic retries
