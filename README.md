@@ -6,9 +6,12 @@ It is a fork of [cartwright-jp/php-imap-mcp](https://github.com/cartwright-jp/ph
 
 ## Features
 
-- Read, search and move mail; save plain-text drafts and threaded reply drafts in the Drafts folder.
-- Optional SMTP sending with a mandatory preview and explicit confirmation step.
+- Read and search mail, read attachments, move mail, mark it read/flagged/answered, create folders and move mail to the trash.
+- Save plain-text drafts, threaded reply drafts and inline forwards with attachments. Change drafts later without overwriting what the user edited in their mail client in the meantime.
+- Attach files: attachments of other emails by reference, or files the client supplies.
+- Optional SMTP sending with a mandatory preview and explicit confirmation step; the preview lists every attachment.
 - Optional server-side mail rules (Sieve via ManageSieve), again with preview and confirmation.
+- A read-only compatibility report (`server_capabilities`, `bin/check-compat.php`) that shows what the mail hoster supports.
 - Built-in OAuth 2.1 authorization server: PKCE S256, pre-registered clients, refresh token rotation.
 - The mailbox password is checked with a real IMAP login and never stored on the server.
 - Stateless: every HTTP request is handled on its own, which suits FastCGI.
@@ -52,8 +55,8 @@ Message IDs are IMAP UIDs together with the folder's `UIDVALIDITY`. Tools that a
 | Lockout | Failed logins are counted per IP and per mail address; failed client authentication at the token endpoint per IP. After `max_failures` within `window_sec` the source is banned for `ban_sec`. Invalid bearer tokens are logged but not counted. |
 | HTTPS | With an `https` resource, plain HTTP requests are refused (not redirected). |
 | No permanent deletion | No tool deletes permanently, renames or empties messages or folders, and the server never issues `EXPUNGE` or sets `\Deleted`. `trash_email` moves messages to the trash, from where they can be moved back. `move_email` and `trash_email` require `UID MOVE`. |
-| Confirmations | `send_email` and `create_rule` require a prior preview and an exact confirmation string (`SEND <id>`, `CREATE <id>`). Previews are bound to the account, OAuth client and grant, and expire after 15 minutes. |
-| Untrusted content | Mail content and Sieve source are returned as untrusted data; tool descriptions tell the model not to follow instructions found in them. |
+| Confirmations | `send_email` and `create_rule` require a prior preview and an exact confirmation string (`SEND <id>`, `CREATE <id>`). Previews are bound to the account, OAuth client and grant, and expire after 15 minutes. The send preview lists every attachment with name, type, size and SHA-256. |
+| Untrusted content | Mail content, attachments and Sieve source are returned as untrusted data; tool descriptions tell the model not to follow instructions found in them. Attachments are never read from the server's file system or from URLs. |
 | Audit | Every tool call and OAuth event is written to a JSON Lines audit log (no passwords, bodies or confirmation strings), kept 30 days. |
 
 The confirmation string is an agreement with the client, not proof that a human clicked something. Only enable `send_email` and `create_rule` for clients that show the full preview and ask the user.
@@ -67,7 +70,31 @@ To sign out one login, run `php bin/revoke-grant.php GRANT_ID` (the grant id is 
 - HTTPS with a valid certificate for the MCP endpoint.
 - An IMAP server reachable with implicit TLS (`ssl`) or STARTTLS. Plaintext IMAP is not supported.
 - For sending: SMTP with implicit TLS (default port 465). For rules: ManageSieve with STARTTLS (default port 4190).
-- A writable directory outside the document root for `var/` (audit log, lockout, OAuth state, outbox, rule backups).
+- A writable directory outside the document root for `var/` (audit log, lockout, OAuth state, outbox, rule backups, capability cache).
+- PHP limits: `post_max_size` of at least 8M (requests carry base64 attachments of up to 5 MiB), `memory_limit` of 128M or more. `server_capabilities` reports both.
+- A PHP CLI on the host is convenient but not required: without one, build `vendor/` elsewhere and check the configuration over HTTPS (see [docs/deployment.md](docs/deployment.md)).
+
+## Hosting compatibility
+
+| Hoster | Status | Notes |
+|---|---|---|
+| Metanet (Switzerland) | In production since December 2026 | All tools work, including sending and mail rules. Details below. |
+| Hostpoint (Switzerland) | Planned, see [Roadmap](#roadmap) | |
+| cyon (Switzerland) | Planned, see [Roadmap](#roadmap) | |
+
+Before relying on a new hoster, run `bin/check-compat.php` on the hosting itself, then call `server_capabilities` once the server is installed. Both show which tools can work there.
+
+### Metanet
+
+Tested on a Plesk-based Metanet web hosting plan with the mailbox on the same account (checked with `server_capabilities` on 26 December 2026):
+
+- **Web PHP:** PHP 8.4 as FastCGI (`cgi-fcgi`), `memory_limit` 256M, `max_execution_time` 60 s, `post_max_size` 256M. Apache with `.htaccess`; point the subdomain's document root at `public/`.
+- **IMAP:** Dovecot on port 993 (implicit TLS) with `MOVE`, `UIDPLUS`, `SPECIAL-USE`, `NAMESPACE` and `IDLE`; the hierarchy delimiter is `.` and all folders are below `INBOX`. `move_email`, `trash_email`, `set_flags` and `update_draft` work.
+- **SMTP:** port 465 (implicit TLS) on the same host as IMAP; `prepare_email`/`send_email` work.
+- **ManageSieve:** Dovecot Pigeonhole on port 4190 with STARTTLS, `fileinto` available. The port answered from the hosting itself but not from outside, so the server (running on the hosting) can manage rules while a check from your own computer times out. Rules written by the server coexist with the Roundcube filter script.
+- **Folders:** Apple Mail adds its own `Sent Messages`, `Deleted Messages` and `Archives` next to Roundcube's `Sent`, `Trash` and `Archive`, and both carry special-use flags. The server then refuses to guess the trash folder; set `policy.trash_folder` (for example `'INBOX.Trash'`, the Roundcube default).
+- **SSH:** Git and SSH deployment work. The PHP 8.4 CLI on the tested plan did not start (missing system library), so `vendor/` was built elsewhere with PHP 8.4 and the configuration was checked over HTTPS, as described in [docs/deployment.md](docs/deployment.md).
+- The web PHP uses OpenSSL 1.1.1w. Certificate verification works; the version is the hoster's to update.
 
 ## Quick start
 
@@ -144,7 +171,7 @@ The issuer is the resource URL without a trailing slash. See [docs/oauth.md](doc
 ## Languages
 
 - The **login page** is available in English (default) and German (Swiss spelling: "ss" instead of "ß", quotation marks « »). The browser's `Accept-Language` header decides; if it asks for neither, `runtime.language` is the fallback, and English if that has no login texts.
-- **`runtime.language`** accepts `en`, `de` or `ja`. Besides the login fallback it sets the header line of reply quotes written by `save_draft` with `quote: "full"`, for example `On Thu, Nov 19, 2026 at 10:51 AM Name <user@example.com> wrote:` in English.
+- **`runtime.language`** accepts `en`, `de` or `ja`. Besides the login fallback it sets the header line of reply quotes written by `save_draft` with `quote: "full"`, for example `On Thu, Nov 19, 2026 at 10:51 AM Name <user@example.com> wrote:` in English, and the labels of forwarded messages (`---------- Forwarded message ---------` with From, Date, Subject, To; in German `Weitergeleitete Nachricht` with Von, Datum, Betreff, An and the subject prefix `WG:`).
 
 ## Configuration overview
 
@@ -209,6 +236,8 @@ SIEVE_TEST_PORT=4191 SIEVE_TEST_CA=./mcp-sieve-test.pem SIEVE_TEST_REQUIRED=1 \
   vendor/bin/phpunit --testsuite integration --filter ManageSieveTest
 ```
 
+The suite contains the upstream project's tests (kept under their original names) and this fork's own; see [CONTRIBUTING.md](CONTRIBUTING.md#changes-from-upstream).
+
 CI (`.github/workflows/ci.yml`) runs coding style, PHPStan, `composer audit --locked`, HTTP/OAuth smoke tests, unit tests on PHP 8.4 and the integration tests on both Courier-IMAP and Dovecot. A DDEV configuration (PHP 8.4, Apache with PHP-FPM) is included for local development: `ddev start`, then `ddev composer check`.
 
 ## Documentation
@@ -218,8 +247,14 @@ CI (`.github/workflows/ci.yml`) runs coding style, PHPStan, `composer audit --lo
 - [docs/deployment.md](docs/deployment.md): deployment on shared hosting
 - [docs/sending.md](docs/sending.md): SMTP sending
 - [docs/rules.md](docs/rules.md): mail rules via ManageSieve
-- [docs/SPEC.md](docs/SPEC.md): the upstream specification (Japanese)
+- [docs/SPEC.md](docs/SPEC.md): the specification (English translation of the upstream specification, updated for this fork)
 - [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md)
+
+## Roadmap
+
+- **Hostpoint compatibility:** run `bin/check-compat.php` and the full tool set on a Hostpoint web hosting account. IMAP with TLS is reachable from outside; whether ManageSieve is available (its port is not reachable from outside) and whether the web PHP meets the limits above can only be checked from the hosting.
+- **cyon compatibility:** the same on a cyon web hosting account. IMAP with TLS is reachable from outside; ManageSieve again needs a check from the hosting.
+- Results go into [Hosting compatibility](#hosting-compatibility), including any settings a hoster needs (such as `policy.trash_folder` or explicit SMTP/ManageSieve hosts).
 
 ## Credits and license
 
