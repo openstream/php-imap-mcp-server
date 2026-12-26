@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cartwright\ImapMcp\Tests\Support;
 
 use Cartwright\ImapMcp\Mail\Deadline;
+use Cartwright\ImapMcp\Mail\FlagResult;
 use Cartwright\ImapMcp\Mail\FolderInfo;
 use Cartwright\ImapMcp\Mail\Mailbox;
 use Cartwright\ImapMcp\Mail\MailException;
@@ -137,6 +138,24 @@ final class FakeMailbox implements Mailbox
         }
 
         return new MoveResult($moved, array_values(array_diff($uids, $existing)), $newUids);
+    }
+
+    /** @var list<array{folder: string, uids: list<int>, uidValidity: int, add: list<string>, remove: list<string>}> */
+    public array $flagCalls = [];
+
+    public function setFlags(string $folder, array $uids, int $uidValidity, array $add, array $remove): FlagResult
+    {
+        $this->fail();
+        if ($this->folderValidity($folder) !== $uidValidity) {
+            throw MailException::uidValidityChanged($folder);
+        }
+        $this->flagCalls[] = compact('folder', 'uids', 'uidValidity', 'add', 'remove');
+        $existing = array_keys($this->summaries[$folder] ?? []);
+
+        return new FlagResult(
+            array_values(array_intersect($uids, $existing)),
+            array_values(array_diff($uids, $existing)),
+        );
     }
 
     /** @var list<string> */

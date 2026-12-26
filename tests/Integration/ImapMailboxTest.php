@@ -23,6 +23,7 @@ use Cartwright\ImapMcp\Tests\Support\TempDirectory;
 use Cartwright\ImapMcp\Tools\CreateFolderTool;
 use Cartwright\ImapMcp\Tools\MoveEmailTool;
 use Cartwright\ImapMcp\Tools\SaveDraftTool;
+use Cartwright\ImapMcp\Tools\SetFlagsTool;
 use Cartwright\ImapMcp\Tools\TrashEmailTool;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -44,6 +45,7 @@ use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 #[CoversClass(ReplyQuote::class)]
 #[CoversClass(CreateFolderTool::class)]
 #[CoversClass(TrashEmailTool::class)]
+#[CoversClass(SetFlagsTool::class)]
 final class ImapMailboxTest extends TestCase
 {
     private const FIXTURES = ['iso-2022-jp', 'shift_jis', 'html-only', 'attachment', 'euc-jp', 'reply'];
@@ -504,6 +506,46 @@ final class ImapMailboxTest extends TestCase
         $again = (new TrashEmailTool($this->mailbox, new MailPolicy()))
             ->call(['folder' => $trash, 'uids' => [1], 'uidvalidity' => $inTrash->uidValidity])->toArray();
         self::assertTrue($again['isError'], 'emails already in the trash are refused');
+    }
+
+    /**
+     * set_flags: UID STORE of \\Seen and \\Flagged; \\Deleted is refused by the mailbox itself.
+     */
+    public function testSetFlagsChangesSeenAndFlagged(): void
+    {
+        $imap = self::admin();
+        self::assertNotNull($imap);
+        $folder = self::personalNamespace($imap) . 'flags-' . bin2hex(random_bytes(3));
+        $imap->createFolder(ImapMailbox::encodeName($folder))->validatedData();
+        $eml = (string) file_get_contents(dirname(__DIR__) . '/fixtures/mail/reply.eml');
+        $imap->appendMessage(ImapMailbox::encodeName($folder), $eml)->validatedData();
+        $imap->appendMessage(ImapMailbox::encodeName($folder), $eml)->validatedData();
+        $imap->logout();
+        $validity = $this->mailbox->search($folder, new SearchCriteria())->uidValidity;
+        $tool = new SetFlagsTool($this->mailbox, new MailPolicy());
+
+        $result = $tool->call([
+            'folder' => $folder, 'uids' => [1, 99], 'uidvalidity' => $validity, 'seen' => true, 'flagged' => true,
+        ])->toArray();
+        self::assertFalse($result['isError'] ?? false, json_encode($result, JSON_THROW_ON_ERROR));
+        self::assertSame([1], $result['structuredContent']['updated']);
+        self::assertSame([99], $result['structuredContent']['not_found']);
+        [$first, $second] = $this->mailbox->summaries($folder, [1, 2], 0, Deadline::in(25));
+        self::assertTrue($first->seen);
+        self::assertTrue($first->flagged);
+        self::assertFalse($second->seen, 'other emails unchanged');
+
+        $tool->call(['folder' => $folder, 'uids' => [1], 'uidvalidity' => $validity, 'seen' => false]);
+        [$first] = $this->mailbox->summaries($folder, [1], 0, Deadline::in(25));
+        self::assertFalse($first->seen);
+        self::assertTrue($first->flagged, 'omitted flags unchanged');
+
+        try {
+            $this->mailbox->setFlags($folder, [1], $validity, ['\\Deleted'], []);
+            self::fail('\\Deleted must be refused');
+        } catch (\InvalidArgumentException) {
+            self::assertSame([1, 2], $this->mailbox->search($folder, new SearchCriteria())->uids);
+        }
     }
 
     public function testUnknownUidIsNull(): void

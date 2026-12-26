@@ -80,7 +80,8 @@ return [
         'list_rules' => false,
         'preview_rule' => false,
         'create_rule' => false,
-        'set_flags' => false, // not implemented
+        // Marks up to 50 emails read/unread, flagged or answered (UID STORE); never Deleted or Draft.
+        'set_flags' => false,
         // Moves up to 50 emails per call with IMAP UID MOVE; never deletes or expunges.
         'move_email' => false,
         // Creates one folder below INBOX (IMAP CREATE); the parent must exist. Never renames or deletes.

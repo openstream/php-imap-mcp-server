@@ -35,8 +35,8 @@ The upstream MVP covered reading, saving drafts and signing in with the mail acc
 | --- | --- |
 | MVP (v0.1, upstream) | Folder list, search and listing, fetching a message body, saving drafts, OAuth with an IMAP login (no mail password in the configuration file), audit log. Works per signed-in mail account, so several users are supported |
 | v0.2 (upstream) | Quoting the original message in reply drafts (`save_draft` `quote`). Attachment metadata (name, type, size) was already provided by `get_email` in v0.1 |
-| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); `trash_email` (UID MOVE to the trash folder); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
-| Not implemented | `set_flags` (the switch exists in `tools`, but there is no tool behind it), a browser setup screen, a zip distribution with `vendor` |
+| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); `trash_email` (UID MOVE to the trash folder); `set_flags` (UID STORE of \Seen, \Flagged, \Answered); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
+| Not implemented | A browser setup screen, a zip distribution with `vendor` |
 | Future | Receiving credentials in a request header (alternative for environments where a login page cannot be hosted), integration with an external IdP, fetching attachment contents |
 
 **Non-goals**
@@ -227,17 +227,17 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 | `list_rules` | fork | disabled | readOnly | names\_only (default false) | Sieve script names, active script, sources and a state fingerprint; with names\_only only names, active name and capabilities |
 | `preview_rule` | fork | disabled | write (no server change) | name, header (From, To, Cc, Subject, List-Id), match (contains or is), value, folder; or rules (a list of up to 20 such rules) | preview\_id, the complete rule and Sieve source, the exact confirmation string, expiry |
 | `create_rule` | fork | disabled | destructive | preview\_id, confirmation (`CREATE <preview_id>`) | Result of storing and activating the approved script |
-| `set_flags` | — | disabled | — | — | Not implemented; the switch in `tools` has no effect |
+| `set_flags` | fork | disabled | write (non-destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required), seen, flagged, answered (each optional, at least one) | updated, not\_found, set |
 
 **Common rules**
 
 - Arguments are defined with JSON Schema and their types and limits are checked on receipt. Each read tool also defines an `outputSchema`
-- A message is identified by "folder + UID". When UIDVALIDITY has changed, the tool returns an error asking for a new search (`search_emails` returns the uidvalidity to pass to `get_email`, `move_email`, `trash_email` and `save_draft`; it is also part of the cursor)
+- A message is identified by "folder + UID". When UIDVALIDITY has changed, the tool returns an error asking for a new search (`search_emails` returns the uidvalidity to pass to `get_email`, `move_email`, `trash_email`, `set_flags` and `save_draft`; it is also part of the cursor)
 - `since` and `before` are `YYYY-MM-DD`. As in IMAP they are day-based: `since` includes the day, `before` excludes it. `text` searches both headers and body. Non-ASCII search terms are sent with `CHARSET UTF-8`
 - The cursor is an opaque string bound to the search criteria (using it with other criteria gives `-32602`). When the time budget is about to run out, partial results and a cursor are returned
 - Folder names are exchanged in UTF-8 (the server converts to and from IMAP's modified UTF-7). Special use is detected from SPECIAL-USE flags and, on servers without them, guessed from names (Sent, Drafts, ...)
 - When `policy.allowed_folders` is set, `list_folders` shows only the allowed folders, and the tools refuse other folders (for the drafts folder see "save_draft details")
-- Audit log arguments are limited per tool: `search_emails` logs the names of the criteria used (not the values), `get_email` logs folder, uid and mark\_as\_read, `save_draft` logs to, cc, subject, body length, in\_reply\_to\_uid, quote and the number of quoted characters (`quote_chars`; neither body nor quote content), `move_email` logs folder, to\_folder and the number of UIDs, `trash_email` logs folder and the number of UIDs, `create_folder` logs the folder name and whether it was created
+- Audit log arguments are limited per tool: `search_emails` logs the names of the criteria used (not the values), `get_email` logs folder, uid and mark\_as\_read, `save_draft` logs to, cc, subject, body length, in\_reply\_to\_uid, quote and the number of quoted characters (`quote_chars`; neither body nor quote content), `move_email` logs folder, to\_folder and the number of UIDs, `trash_email` logs folder and the number of UIDs, `set_flags` logs folder, the number of UIDs and the flag values, `create_folder` logs the folder name and whether it was created
 - Dates are ISO 8601 in `runtime.timezone` (default `UTC`)
 - Tool descriptions state that email content is untrusted external data and must not be treated as instructions
 - Bodies from `get_email` and `search_emails` are wrapped in `<untrusted_email>` delimiters
@@ -295,6 +295,13 @@ The original message is quoted with ">" below the reply. The server copies the o
 - Messages that are already in the trash are refused, so the tool never deletes anything permanently
 - Both folders must be allowed by `policy.allowed_folders`. `policy.deny_move_to_trash` does not apply: enabling `trash_email` is the decision to allow it, while `move_email` and mail rules keep refusing the trash
 - The tool is annotated `destructiveHint: true`, because to the user it is deleting, so clients ask before calling it. Whether and when the trash is emptied depends on the mail server and the mail clients, not on this server
+
+**set_flags details**
+
+- Adds or removes `\Seen` (`seen`), `\Flagged` (`flagged`, shown as a star or flag in mail clients) and `\Answered` (`answered`) on 1 to 50 messages with IMAP `UID STORE ... +FLAGS.SILENT` / `-FLAGS.SILENT`. Omitted flags stay unchanged; at least one must be given
+- No other flag can be set or removed: there is no free flag list, and the mailbox layer refuses everything except these three, so `\Deleted` and `\Draft` are never touched
+- `uidvalidity` is required; a changed UIDVALIDITY returns an error. UIDs that do not exist are reported in `not_found`
+- The folder must be allowed by `policy.allowed_folders`
 
 **create_folder details**
 
@@ -471,7 +478,7 @@ return [
         'move_email'    => false,
         'create_folder' => false,
         'trash_email'   => false,
-        'set_flags'     => false,  // not implemented
+        'set_flags'     => false,
     ],
     'policy' => [
         'allowed_folders'    => [],      // empty = all folders

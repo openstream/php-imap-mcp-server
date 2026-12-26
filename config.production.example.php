@@ -66,7 +66,7 @@ return [
         'list_rules' => true,
         'preview_rule' => true,
         'create_rule' => true,
-        'set_flags' => false,
+        'set_flags' => true,
         'move_email' => true,
         'create_folder' => true,
         'trash_email' => true,

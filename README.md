@@ -28,13 +28,12 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | `move_email` | off | Moves up to 50 messages with IMAP `UID MOVE`. Refuses servers without `MOVE`; can refuse moves to trash. |
 | `trash_email` | off | Moves up to 50 messages to the trash folder with IMAP `UID MOVE`. The target is the server's trash folder, never chosen by the caller; messages already in the trash are refused. |
 | `create_folder` | off | Creates one folder below INBOX with IMAP `CREATE`; the parent must exist, an existing folder returns `created: false`. |
+| `set_flags` | off | Marks up to 50 messages as read/unread, flagged or answered with IMAP `UID STORE`. Never touches `\Deleted` or `\Draft`. |
 | `prepare_email` | off | Creates an immutable 15-minute send preview. Sends nothing. See [docs/sending.md](docs/sending.md). |
 | `send_email` | off | Sends exactly one prepared preview after confirmation, then stores a copy in Sent. |
 | `list_rules` | off | Lists Sieve scripts (names only, or with source). |
 | `preview_rule` | off | Builds and syntax-checks a new "header match -> move to folder" rule. Stores nothing on the server. |
 | `create_rule` | off | Installs and activates exactly one confirmed rule preview. See [docs/rules.md](docs/rules.md). |
-
-`set_flags` is reserved in the configuration but not implemented; it must stay `false`.
 
 Message IDs are IMAP UIDs together with the folder's `UIDVALIDITY`. Tools that act on a message require the `uidvalidity` from the search result, so a stale UID can never hit a different message.
 

@@ -69,6 +69,19 @@ interface Mailbox
     public function move(string $folder, array $uids, string $toFolder, int $uidValidity): MoveResult;
 
     /**
+     * Adds and removes flags with IMAP UID STORE (silent). Callers pass only \Seen, \Flagged and \Answered;
+     * implementations refuse anything else, so \Deleted and \Draft can never be set or removed here.
+     *
+     * @param list<int> $uids
+     * @param list<string> $add
+     * @param list<string> $remove
+     *
+     * @throws MailException also when the folder's UIDVALIDITY is no longer $uidValidity
+     * @throws \InvalidArgumentException for any other flag
+     */
+    public function setFlags(string $folder, array $uids, int $uidValidity, array $add, array $remove): FlagResult;
+
+    /**
      * Creates one folder with IMAP CREATE. Nothing else: callers check the name, the parent and whether the folder
      * already exists, and list the folders afterwards to verify the result.
      *

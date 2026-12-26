@@ -7,6 +7,7 @@ namespace Cartwright\ImapMcp\Mail\Imap;
 use Cartwright\ImapMcp\Auth\Account;
 use Cartwright\ImapMcp\Mail\AttachmentInfo;
 use Cartwright\ImapMcp\Mail\Deadline;
+use Cartwright\ImapMcp\Mail\FlagResult;
 use Cartwright\ImapMcp\Mail\FolderInfo;
 use Cartwright\ImapMcp\Mail\Mailbox;
 use Cartwright\ImapMcp\Mail\MailException;
@@ -21,6 +22,7 @@ use Cartwright\ImapMcp\Mail\Mime\TransferDecoder;
 use Cartwright\ImapMcp\Mail\SearchCriteria;
 use Cartwright\ImapMcp\Mail\SearchResult;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use Throwable;
 use Webklex\PHPIMAP\Config as WebklexConfig;
 use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
@@ -63,6 +65,9 @@ final class ImapMailbox implements Mailbox
         'junk' => 'junk', 'spam' => 'junk', 'junk e-mail' => 'junk', '迷惑メール' => 'junk',
         'archive' => 'archive', 'archives' => 'archive', 'アーカイブ' => 'archive',
     ];
+
+    /** The only flags setFlags() accepts: never \Deleted or \Draft. */
+    public const SETTABLE_FLAGS = ['\\Seen', '\\Flagged', '\\Answered'];
 
     private ?ImapProtocol $imap = null;
     /** @var array{name: string, writable: bool, uidValidity: int}|null */
@@ -397,6 +402,37 @@ final class ImapMailbox implements Mailbox
         ksort($newUids);
 
         return new MoveResult($moved, $notFound, $newUids);
+    }
+
+    public function setFlags(string $folder, array $uids, int $uidValidity, array $add, array $remove): FlagResult
+    {
+        foreach ([...$add, ...$remove] as $flag) {
+            if (!in_array($flag, self::SETTABLE_FLAGS, true)) {
+                throw new InvalidArgumentException('Flag not allowed: ' . $flag);
+            }
+        }
+        $imap = $this->connection();
+        if ($this->open($folder, true) !== $uidValidity) {
+            throw MailException::uidValidityChanged($folder);
+        }
+        $requested = array_values(array_unique($uids));
+        $existing = array_keys($this->fetch(implode(',', $requested), '(UID)'));
+        $updated = array_values(array_intersect($requested, $existing));
+        $notFound = array_values(array_diff($requested, $existing));
+        if ($updated === []) {
+            return new FlagResult([], $notFound);
+        }
+        $set = implode(',', $updated);
+        foreach (['+FLAGS.SILENT' => $add, '-FLAGS.SILENT' => $remove] as $mode => $flags) {
+            if ($flags === []) {
+                continue;
+            }
+            $list = '(' . implode(' ', array_values(array_unique($flags))) . ')';
+            $this->call(static fn () => $imap->requestAndResponse('UID STORE', [$set, $mode, $list], true)
+                ->validatedData());
+        }
+
+        return new FlagResult($updated, $notFound);
     }
 
     public function createFolder(string $folder): void
