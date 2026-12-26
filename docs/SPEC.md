@@ -228,6 +228,7 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 | `preview_rule` | fork | disabled | write (no server change) | name, header (From, To, Cc, Subject, List-Id), match (contains or is), value, folder; or rules (a list of up to 20 such rules) | preview\_id, the complete rule and Sieve source, the exact confirmation string, expiry |
 | `create_rule` | fork | disabled | destructive | preview\_id, confirmation (`CREATE <preview_id>`) | Result of storing and activating the approved script |
 | `set_flags` | fork | disabled | write (non-destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required), seen, flagged, answered (each optional, at least one) | updated, not\_found, set |
+| `server_capabilities` | fork | disabled | readOnly | none | imap (capabilities, move, uidplus, special\_use), folders (drafts, sent, trash), smtp, sieve (extensions, fileinto), php (version, limits), features (which tools can work) |
 
 **Common rules**
 
@@ -302,6 +303,15 @@ The original message is quoted with ">" below the reply. The server copies the o
 - No other flag can be set or removed: there is no free flag list, and the mailbox layer refuses everything except these three, so `\Deleted` and `\Draft` are never touched
 - `uidvalidity` is required; a changed UIDVALIDITY returns an error. UIDs that do not exist are reported in `not_found`
 - The folder must be allowed by `policy.allowed_folders`
+
+**server_capabilities details**
+
+- Logs in to IMAP (CAPABILITY, folder list), SMTP (connect with implicit TLS and AUTH, then QUIT; no message) and ManageSieve (verified STARTTLS, login, script list). It never sends mail, never reads Sieve script sources or messages and changes nothing
+- Reports the IMAP capability tokens and whether `MOVE`, `UIDPLUS`, `SPECIAL-USE`, `NAMESPACE` and `IDLE` are there; the drafts, sent and trash folders as the other tools would resolve them (with the reason when the trash is ambiguous); whether SMTP and ManageSieve work and whether Sieve offers `fileinto`; the PHP version, SAPI, memory and time limits; and `features`, which tools can work with this server
+- Error texts are fixed strings; server responses and exception messages are never returned. Hosts and ports are the configured ones
+- SMTP and ManageSieve are skipped (`ok: null`) when less than 11 seconds of the request budget remain
+- The result is stored per account (hashed name) in `runtime.storage_dir/capabilities` for 24 hours. While the last result says ManageSieve is unavailable, `list_rules`, `preview_rule` and `create_rule` are not listed; a skipped check or no result hides nothing. Calling the tool again refreshes the result
+- `bin/check-compat.php` produces the same report from the command line, without OAuth, for setting up a new hoster
 
 **create_folder details**
 
@@ -479,6 +489,7 @@ return [
         'create_folder' => false,
         'trash_email'   => false,
         'set_flags'     => false,
+        'server_capabilities' => false,
     ],
     'policy' => [
         'allowed_folders'    => [],      // empty = all folders

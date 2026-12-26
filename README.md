@@ -34,6 +34,7 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | `list_rules` | off | Lists Sieve scripts (names only, or with source). |
 | `preview_rule` | off | Builds and syntax-checks a new "header match -> move to folder" rule. Stores nothing on the server. |
 | `create_rule` | off | Installs and activates exactly one confirmed rule preview. See [docs/rules.md](docs/rules.md). |
+| `server_capabilities` | off | Reports what the mail server and PHP support (IMAP `MOVE`/`UIDPLUS`/`SPECIAL-USE`, drafts/sent/trash folders, SMTP and ManageSieve login) and which tools can work. Read-only. While it finds ManageSieve unavailable, the rule tools are hidden for a day. |
 
 Message IDs are IMAP UIDs together with the folder's `UIDVALIDITY`. Tools that act on a message require the `uidvalidity` from the search result, so a stale UID can never hit a different message.
 
@@ -110,6 +111,12 @@ Check the configuration and, optionally, a real IMAP login (the password is aske
 
 ```sh
 php bin/check-config.php --login user@example.com
+```
+
+To see whether a mail hoster supports everything (IMAP `MOVE`, special-use folders, SMTP, ManageSieve), run the read-only compatibility check, ideally on the hosting itself, because many hosters allow ManageSieve only from their own servers. Settings and the password come from the environment (see the file header); it sends nothing and changes nothing:
+
+```sh
+MCP_IMAP_HOST=mail.example.net MCP_IMAP_USER=user@example.com MCP_IMAP_PASSWORD=... php bin/check-compat.php
 ```
 
 Finally make **only `public/` web-accessible**, for example by pointing the (sub)domain's document root at it. `config.php`, `src/`, `vendor/` and `var/` must stay outside the document root; the server warns in the error log if `config.php` or the storage directory is inside it. `public/.htaccess` routes every path to `index.php` and passes the `Authorization` header to PHP.

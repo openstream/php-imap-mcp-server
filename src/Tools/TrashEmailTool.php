@@ -161,9 +161,11 @@ final class TrashEmailTool implements Tool
     /**
      * The configured trash folder or the single detected one, or an error message.
      *
+     * @internal also used by server_capabilities
+     *
      * @param list<FolderInfo> $folders
      */
-    private static function trashFolder(array $folders, ?string $configured): FolderInfo|string
+    public static function trashFolder(array $folders, ?string $configured): FolderInfo|string
     {
         if ($configured !== null) {
             foreach ($folders as $info) {

@@ -86,6 +86,20 @@ final class ImapMailbox implements Mailbox
         $this->connection();
     }
 
+    public function capabilities(): array
+    {
+        $imap = $this->connection();
+        $response = $this->call(static fn () => $imap->getCapabilities()->validatedData());
+        $tokens = [];
+        array_walk_recursive($response, static function (mixed $token) use (&$tokens): void {
+            if (is_string($token) && $token !== '' && strtoupper($token) !== 'CAPABILITY') {
+                $tokens[] = strtoupper($token);
+            }
+        });
+
+        return array_values(array_unique($tokens));
+    }
+
     public function listFolders(): array
     {
         $imap = $this->connection();
@@ -360,13 +374,7 @@ final class ImapMailbox implements Mailbox
 
     public function move(string $folder, array $uids, string $toFolder, int $uidValidity): MoveResult
     {
-        $imap = $this->connection();
-        $capabilities = $this->call(static fn () => $imap->getCapabilities()->validatedData());
-        $supported = false;
-        array_walk_recursive($capabilities, static function (mixed $token) use (&$supported): void {
-            $supported = $supported || (is_string($token) && strtoupper($token) === 'MOVE');
-        });
-        if (!$supported) {
+        if (!in_array('MOVE', $this->capabilities(), true)) {
             // Without MOVE only COPY + \Deleted + EXPUNGE would work, and this server never expunges.
             throw MailException::moveUnsupported();
         }
@@ -380,6 +388,7 @@ final class ImapMailbox implements Mailbox
         if ($moved === []) {
             return new MoveResult([], $notFound);
         }
+        $imap = $this->connection();
         $target = self::encodeName($toFolder);
         $lines = $this->call(static fn () => $imap->requestAndResponse(
             'UID MOVE',

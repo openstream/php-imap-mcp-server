@@ -548,6 +548,21 @@ final class ImapMailboxTest extends TestCase
         }
     }
 
+    public function testCapabilitiesAreUpperCaseTokensMatchingMoveSupport(): void
+    {
+        $capabilities = $this->mailbox->capabilities();
+
+        self::assertContains('IMAP4REV1', $capabilities);
+        self::assertNotContains('CAPABILITY', $capabilities);
+        foreach ($capabilities as $token) {
+            self::assertSame(strtoupper($token), $token);
+        }
+        // Courier (port 3993) has no MOVE, Dovecot (3994) has it; move() follows the same list.
+        $port = getenv('IMAP_TEST_PORT');
+        $port = is_string($port) && $port !== '' ? (int) $port : 3993;
+        self::assertSame($port !== 3993, in_array('MOVE', $capabilities, true));
+    }
+
     public function testUnknownUidIsNull(): void
     {
         self::assertNull($this->mailbox->message(self::$folder, 9999, 100, false, null));

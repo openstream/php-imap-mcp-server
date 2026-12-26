@@ -88,6 +88,8 @@ return [
         'create_folder' => false,
         // Moves up to 50 emails to the trash folder (UID MOVE); never deletes permanently or expunges.
         'trash_email' => false,
+        // Read-only report of IMAP/SMTP/ManageSieve support and PHP limits; hides rule tools if Sieve is unavailable.
+        'server_capabilities' => false,
     ],
     'policy' => [
         'allowed_folders' => [],

@@ -23,6 +23,8 @@ use Cartwright\ImapMcp\Auth\OAuth\OAuthSettings;
 use Cartwright\ImapMcp\Auth\OAuth\Sealer;
 use Cartwright\ImapMcp\Auth\OAuth\TokenEndpoint;
 use Cartwright\ImapMcp\Auth\OAuth\TokenIssuer;
+use Cartwright\ImapMcp\Compat\CapabilityCache;
+use Cartwright\ImapMcp\Compat\CapabilityProbe;
 use Cartwright\ImapMcp\Config\Config;
 use Cartwright\ImapMcp\Config\ConfigException;
 use Cartwright\ImapMcp\Config\ConfigLoader;
@@ -41,6 +43,7 @@ use Cartwright\ImapMcp\Tools\MoveEmailTool;
 use Cartwright\ImapMcp\Tools\ListFoldersTool;
 use Cartwright\ImapMcp\Tools\SaveDraftTool;
 use Cartwright\ImapMcp\Tools\SearchEmailsTool;
+use Cartwright\ImapMcp\Tools\ServerCapabilitiesTool;
 use Cartwright\ImapMcp\Tools\SetFlagsTool;
 use Cartwright\ImapMcp\Tools\TrashEmailTool;
 use Cartwright\ImapMcp\Tools\Tool;
@@ -142,7 +145,15 @@ final class Application
         $sieve = ($this->sieveFactory)($account);
         try {
             $availableTools = $this->tools($principal, $mailbox, $sieve, $deadline);
-            $tools = new ToolRegistry($this->config->tools->filter($availableTools));
+            $enabled = $this->config->tools->filter($availableTools);
+            // A recent server_capabilities check found ManageSieve unusable: do not offer tools that cannot work.
+            if ($this->capabilityCache()->sieveUnavailable($account->id)) {
+                $enabled = array_values(array_filter(
+                    $enabled,
+                    static fn (Tool $tool): bool => !in_array($tool->name(), RulesTool::NAMES, true),
+                ));
+            }
+            $tools = new ToolRegistry($enabled);
 
             return (new Server($tools, $audit))->handle($request);
         } finally {
@@ -264,12 +275,13 @@ final class Application
     private function tools(Principal $principal, Mailbox $mailbox, SieveClient $sieve, Deadline $deadline): array
     {
         $account = $principal->account;
+        $sender = new SmtpSender();
         $outgoing = new OutgoingMail(
             $account,
             $mailbox,
             $this->config->policy,
             new SendQueue($this->config->runtime->storageDir . '/outbox'),
-            new SmtpSender(),
+            $sender,
             $account->email . "\n" . $principal->clientId . "\n" . $principal->grantId,
         );
         $rules = new RuleService(
@@ -297,7 +309,18 @@ final class Application
             new RulesTool($rules, 'list_rules'),
             new RulesTool($rules, 'preview_rule'),
             new RulesTool($rules, 'create_rule'),
+            new ServerCapabilitiesTool(
+                new CapabilityProbe($account, $mailbox, $sieve, $sender, $policy),
+                $this->capabilityCache(),
+                $account->id,
+                $deadline,
+            ),
         ];
+    }
+
+    private function capabilityCache(): CapabilityCache
+    {
+        return new CapabilityCache($this->config->runtime->storageDir . '/capabilities');
     }
 
     private static function internalError(string $message): Response

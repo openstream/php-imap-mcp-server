@@ -70,6 +70,7 @@ return [
         'move_email' => true,
         'create_folder' => true,
         'trash_email' => true,
+        'server_capabilities' => true,
     ],
     'policy' => ['deny_move_to_trash' => true],
     'runtime' => [

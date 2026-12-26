@@ -10,9 +10,11 @@ use Throwable;
 
 final class RulesTool implements Tool
 {
+    public const NAMES = ['list_rules', 'preview_rule', 'create_rule'];
+
     public function __construct(private readonly RuleService $rules, private readonly string $operation)
     {
-        if (!in_array($operation, ['list_rules', 'preview_rule', 'create_rule'], true)) {
+        if (!in_array($operation, self::NAMES, true)) {
             throw new InvalidArgumentException('Unknown rule tool.');
         }
     }

@@ -23,6 +23,7 @@ final class FakeSieve implements SieveClient
     /** @var list<string> */
     public array $activations = [];
     public bool $failCheck = false;
+    public bool $failInventory = false;
     public bool $failPut = false;
     public bool $failActivateAfterSuccess = false;
     public bool $closed = false;
@@ -34,6 +35,9 @@ final class FakeSieve implements SieveClient
     public function inventory(): array
     {
         $this->inventoryReads++;
+        if ($this->failInventory) {
+            throw new RuntimeException('connect to 192.0.2.1:4190 failed: secret detail');
+        }
 
         return ['active' => $this->active, 'script_names' => array_keys($this->scripts),
             'extensions' => $this->extensions];

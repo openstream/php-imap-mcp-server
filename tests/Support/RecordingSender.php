@@ -16,6 +16,16 @@ final class RecordingSender implements Sender
     public array $recipients = [];
     /** @var (Closure(): void)|null */
     public ?Closure $duringSend = null;
+    public bool $checkFails = false;
+    public int $checks = 0;
+
+    public function check(Account $account): void
+    {
+        $this->checks++;
+        if ($this->checkFails) {
+            throw new \RuntimeException('SMTP login failed');
+        }
+    }
 
     public function send(Account $account, string $message, array $recipients): void
     {

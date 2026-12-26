@@ -45,4 +45,14 @@ final class SmtpSender implements Sender
             $transport->stop();
         }
     }
+
+    public function check(Account $account): void
+    {
+        $transport = $this->transport($account);
+        try {
+            $transport->start();
+        } finally {
+            $transport->stop();
+        }
+    }
 }

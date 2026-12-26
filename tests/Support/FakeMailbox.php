@@ -43,6 +43,18 @@ final class FakeMailbox implements Mailbox
         $this->fail();
     }
 
+    /** @var list<string> */
+    public array $capabilities = ['IMAP4REV1', 'IDLE', 'MOVE', 'UIDPLUS', 'SPECIAL-USE', 'NAMESPACE'];
+
+    public function capabilities(): array
+    {
+        $this->fail();
+
+        return $this->moveSupported
+            ? $this->capabilities
+            : array_values(array_diff($this->capabilities, ['MOVE']));
+    }
+
     public function listFolders(): array
     {
         $this->fail();

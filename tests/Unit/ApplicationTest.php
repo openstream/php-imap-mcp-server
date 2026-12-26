@@ -7,6 +7,7 @@ namespace Cartwright\ImapMcp\Tests\Unit;
 use Cartwright\ImapMcp\Application;
 use Cartwright\ImapMcp\Auth\Guard;
 use Cartwright\ImapMcp\Auth\Lockout;
+use Cartwright\ImapMcp\Compat\CapabilityCache;
 use Cartwright\ImapMcp\Config\Config;
 use Cartwright\ImapMcp\Http\Request;
 use Cartwright\ImapMcp\Http\Response;
@@ -197,6 +198,29 @@ final class ApplicationTest extends TestCase
         self::assertSame(1, $sieve->inventoryReads);
         self::assertSame(0, $sieve->reads);
         self::assertTrue($sieve->closed);
+    }
+
+    public function testRuleToolsAreHiddenWhileARecentCheckFoundManageSieveUnavailable(): void
+    {
+        $storage = $this->dir->path . '/var';
+        $config = TestConfig::config(['tools' => ['list_rules' => true, 'create_rule' => true]], $storage);
+        $names = function () use ($config): array {
+            $list = $this->decode($this->app($config)->handle($this->modern('tools/list', [])));
+
+            return array_column($list['result']['tools'], 'name');
+        };
+        self::assertContains('list_rules', $names());
+
+        $cache = new CapabilityCache($storage . '/capabilities');
+        $cache->save(TestConfig::EMAIL, ['sieve' => ['ok' => false]]);
+        self::assertNotContains('list_rules', $names());
+        self::assertNotContains('create_rule', $names());
+        self::assertContains('search_emails', $names());
+
+        $cache->save(TestConfig::EMAIL, ['sieve' => ['ok' => false]], time() - CapabilityCache::TTL_SEC - 1);
+        self::assertContains('list_rules', $names(), 'an outdated result hides nothing');
+        $cache->save(TestConfig::EMAIL, ['sieve' => ['ok' => true]]);
+        self::assertContains('create_rule', $names());
     }
 
     private function app(?Config $config = null, ?FakeSieve $sieve = null): Application

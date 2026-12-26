@@ -20,6 +20,13 @@ interface Mailbox
     public function checkLogin(): void;
 
     /**
+     * The server's CAPABILITY tokens after login, in upper case (e.g. MOVE, UIDPLUS, SPECIAL-USE).
+     *
+     * @return list<string>
+     */
+    public function capabilities(): array;
+
+    /**
      * @return list<FolderInfo>
      */
     public function listFolders(): array;
