@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Cartwright\ImapMcp\Tests\Support;
 
+use Cartwright\ImapMcp\Mail\AttachmentContent;
 use Cartwright\ImapMcp\Mail\Deadline;
 use Cartwright\ImapMcp\Mail\FlagResult;
 use Cartwright\ImapMcp\Mail\FolderInfo;
@@ -98,6 +99,48 @@ final class FakeMailbox implements Mailbox
         }
 
         return $this->details[$folder][$uid] ?? null;
+    }
+
+    /** @var array<string, array<int, list<AttachmentContent>>> folder => uid => attachments in order */
+    public array $attachmentContents = [];
+
+    public function attachment(
+        string $folder,
+        int $uid,
+        int $index,
+        int $maxBytes,
+        ?int $uidValidity,
+    ): ?AttachmentContent {
+        $this->fail();
+        if ($uidValidity !== null && $uidValidity !== $this->folderValidity($folder)) {
+            throw MailException::uidValidityChanged($folder);
+        }
+        if (!isset($this->details[$folder][$uid]) && !isset($this->attachmentContents[$folder][$uid])) {
+            return null;
+        }
+        $content = $this->attachmentContents[$folder][$uid][$index - 1] ?? null;
+        if ($content === null) {
+            throw MailException::attachmentNotFound($index);
+        }
+        if ($content->size() > $maxBytes) {
+            throw MailException::attachmentTooLarge($maxBytes);
+        }
+
+        return $content;
+    }
+
+    public function findByMessageId(string $folder, string $messageId): SearchResult
+    {
+        $this->fail();
+        $uids = [];
+        foreach ($this->details[$folder] ?? [] as $uid => $detail) {
+            if ($detail->messageId === $messageId) {
+                $uids[] = $uid;
+            }
+        }
+        sort($uids);
+
+        return new SearchResult($this->folderValidity($folder), $uids);
     }
 
     /** @var list<array{folder: string, message: string, messageId: string}> */

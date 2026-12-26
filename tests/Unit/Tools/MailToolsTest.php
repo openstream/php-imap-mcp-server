@@ -270,7 +270,7 @@ final class MailToolsTest extends TestCase
         self::assertSame('msg-1@example.com', $out['message_id']);
         self::assertSame('root-0@example.com', $out['in_reply_to']);
         self::assertSame(
-            [['filename' => '見積書.pdf', 'content_type' => 'application/pdf', 'size' => 4296]],
+            [['index' => 1, 'filename' => '見積書.pdf', 'content_type' => 'application/pdf', 'size' => 4296]],
             $out['attachments'],
         );
         self::assertSame(

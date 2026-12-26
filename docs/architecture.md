@@ -57,9 +57,9 @@ Each HTTP request is a separate PHP run. Nothing is kept in the FastCGI worker b
 | `IdStore` | `src/Auth/OAuth/IdStore.php` | One-time markers: used codes, used refresh tokens, revoked grants. |
 | `Metadata` | `src/Auth/OAuth/Metadata.php` | RFC 9728 and RFC 8414 discovery documents. No registration endpoint. |
 | `Mcp\Server`, `ProtocolVersion` | `src/Mcp/` | Stateless JSON-RPC over HTTP for protocol versions `2026-07-28` and `2025-11-25`. Body limit 1 MiB. |
-| `Mailbox`, `ImapMailbox` | `src/Mail/`, `src/Mail/Imap/` | IMAP access via webklex/php-imap: folders, search, fetch, append (drafts with `\Draft \Seen`, sent copies with `\Seen`), `UID MOVE` with `COPYUID` mapping. |
+| `Mailbox`, `ImapMailbox` | `src/Mail/`, `src/Mail/Imap/` | IMAP access via webklex/php-imap: folders, search, fetch (one attachment at a time, size-limited), Message-ID lookup, append (drafts with `\Draft \Seen`, sent copies with `\Seen`), `UID MOVE` with `COPYUID` mapping. |
 | MIME helpers | `src/Mail/Mime/` | Header decoding, charsets, HTML to text, draft building (Message-ID, `In-Reply-To`, `References`), reply quotes. |
-| Tools | `src/Tools/` | `ListFoldersTool`, `SearchEmailsTool`, `GetEmailTool`, `SaveDraftTool`, `MoveEmailTool`, `TrashEmailTool`, `SetFlagsTool`, `CreateFolderTool`, `OutgoingMailTool` (`prepare_email`, `send_email`), `RulesTool` (`list_rules`, `preview_rule`, `create_rule`), `ServerCapabilitiesTool`. |
+| Tools | `src/Tools/` | `ListFoldersTool`, `SearchEmailsTool`, `GetEmailTool`, `GetAttachmentTool`, `SaveDraftTool`, `UpdateDraftTool`, `MoveEmailTool`, `TrashEmailTool`, `SetFlagsTool`, `CreateFolderTool`, `OutgoingMailTool` (`prepare_email`, `send_email`), `RulesTool` (`list_rules`, `preview_rule`, `create_rule`), `ServerCapabilitiesTool`. |
 | `CapabilityProbe`, `CapabilityCache` | `src/Compat/` | Read-only report of IMAP capabilities, special folders, SMTP and ManageSieve login and the PHP runtime (`server_capabilities`, `bin/check-compat.php`); the cached result hides the rule tools while ManageSieve is unavailable. |
 | `ToolPolicy` | `src/Policy/ToolPolicy.php` | Which tools exist and are enabled. Secure defaults: read tools and `save_draft` on, everything else off. |
 | `MailPolicy` | `src/Policy/MailPolicy.php` | Folder allow list, search and body limits, `deny_move_to_trash`, `trash_folder`. |

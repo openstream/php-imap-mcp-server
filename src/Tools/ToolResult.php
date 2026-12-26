@@ -12,13 +12,25 @@ final class ToolResult
     /**
      * @param array<string, mixed>|null $structured
      * @param array<string, mixed> $audit see withAudit()
+     * @param list<array<string, mixed>> $extraContent content blocks after the text (image, resource)
      */
     private function __construct(
         public readonly string $text,
         public readonly ?array $structured,
         public readonly bool $isError,
         public readonly array $audit = [],
+        public readonly array $extraContent = [],
     ) {
+    }
+
+    /**
+     * Adds a content block after the text, such as {type: image, data, mimeType} or an embedded resource.
+     *
+     * @param array<string, mixed> $block
+     */
+    public function withContent(array $block): self
+    {
+        return new self($this->text, $this->structured, $this->isError, $this->audit, [...$this->extraContent, $block]);
     }
 
     /**
@@ -30,7 +42,7 @@ final class ToolResult
      */
     public function withAudit(array $fields): self
     {
-        return new self($this->text, $this->structured, $this->isError, $fields + $this->audit);
+        return new self($this->text, $this->structured, $this->isError, $fields + $this->audit, $this->extraContent);
     }
 
     /**
@@ -51,7 +63,7 @@ final class ToolResult
      */
     public function toArray(): array
     {
-        $result = ['content' => [['type' => 'text', 'text' => $this->text]]];
+        $result = ['content' => [['type' => 'text', 'text' => $this->text], ...$this->extraContent]];
         if ($this->structured !== null) {
             $result['structuredContent'] = $this->structured;
         }

@@ -40,6 +40,10 @@ final class MessageDetail
         public readonly array $attachments,
         /** List-Id header without folding, or null. Untrusted. */
         public readonly ?string $listId = null,
+        /** The \Draft flag. */
+        public readonly bool $draft = false,
+        /** The \Deleted flag (set by another client; this server never sets it). */
+        public readonly bool $deleted = false,
     ) {
     }
 }

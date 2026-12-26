@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cartwright\ImapMcp\Mail\Imap;
 
 use Cartwright\ImapMcp\Auth\Account;
+use Cartwright\ImapMcp\Mail\AttachmentContent;
 use Cartwright\ImapMcp\Mail\AttachmentInfo;
 use Cartwright\ImapMcp\Mail\Deadline;
 use Cartwright\ImapMcp\Mail\FlagResult;
@@ -331,7 +332,63 @@ final class ImapMailbox implements Mailbox
             $truncated,
             $attachments,
             $headers->listId(),
+            in_array('\\draft', $flags, true),
+            in_array('\\deleted', $flags, true),
         );
+    }
+
+    public function attachment(
+        string $folder,
+        int $uid,
+        int $index,
+        int $maxBytes,
+        ?int $uidValidity,
+    ): ?AttachmentContent {
+        $current = $this->open($folder, false);
+        if ($uidValidity !== null && $uidValidity !== $current) {
+            throw MailException::uidValidityChanged($folder);
+        }
+        $data = $this->fetch((string) $uid, '(UID BODYSTRUCTURE)')[$uid] ?? null;
+        if ($data === null) {
+            return null;
+        }
+        $structure = is_array($data['BODYSTRUCTURE'] ?? null)
+            ? BodyPart::fromBodyStructure($data['BODYSTRUCTURE'])
+            : new BodyPart('TEXT', 'text', 'plain');
+        $part = $index >= 1 ? ($structure->attachments()[$index - 1] ?? null) : null;
+        if ($part === null) {
+            throw MailException::attachmentNotFound($index);
+        }
+        // Base64 needs 4 bytes per 3, plus line breaks; refuse before downloading anything too large.
+        $maxEncoded = intdiv($maxBytes * 4, 3) + intdiv($maxBytes, 38) + 4096;
+        if ($part->size > $maxEncoded) {
+            throw MailException::attachmentTooLarge($maxBytes);
+        }
+        $items = sprintf('(UID BODY.PEEK[%s]<0.%d>)', $part->section, $maxEncoded + 1);
+        $raw = self::bodyItem($this->fetch((string) $uid, $items)[$uid] ?? []) ?? '';
+        if (strlen($raw) > $maxEncoded) {
+            throw MailException::attachmentTooLarge($maxBytes);
+        }
+        $content = TransferDecoder::decode($raw, $part->encoding);
+        if (strlen($content) > $maxBytes) {
+            throw MailException::attachmentTooLarge($maxBytes);
+        }
+
+        return new AttachmentContent($part->filename(), $part->mimeType(), $content, $part->charset());
+    }
+
+    public function findByMessageId(string $folder, string $messageId): SearchResult
+    {
+        $uidValidity = $this->open($folder, false);
+        $imap = $this->connection();
+        $ids = $this->call(static fn () => $imap->search(
+            ['HEADER', 'Message-ID', $imap->escapeString('<' . $messageId . '>')],
+            IMAP::ST_UID,
+        )->validatedData());
+        $uids = array_values(array_unique(array_map('intval', array_filter(is_array($ids) ? $ids : [], 'is_numeric'))));
+        sort($uids);
+
+        return new SearchResult($uidValidity, $uids);
     }
 
     public function appendDraft(string $folder, string $message, string $messageId): ?int

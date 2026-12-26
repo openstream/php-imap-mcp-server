@@ -296,10 +296,20 @@ final class SaveDraftTool implements Tool
 
     private function draftsFolder(): ?string
     {
-        if ($this->account->draftsFolder !== null) {
-            return $this->account->draftsFolder;
+        return self::findDraftsFolder($this->mailbox, $this->account);
+    }
+
+    /**
+     * The configured Drafts folder, else the first selectable folder with the \Drafts special use.
+     *
+     * @internal also used by update_draft
+     */
+    public static function findDraftsFolder(Mailbox $mailbox, Account $account): ?string
+    {
+        if ($account->draftsFolder !== null) {
+            return $account->draftsFolder;
         }
-        foreach ($this->mailbox->listFolders() as $folder) {
+        foreach ($mailbox->listFolders() as $folder) {
             if ($folder->specialUse === 'drafts' && $folder->selectable) {
                 return $folder->name;
             }
@@ -309,9 +319,11 @@ final class SaveDraftTool implements Tool
     }
 
     /**
+     * @internal also used by update_draft
+     *
      * @return list<MimeAddress>
      */
-    private static function addresses(Arguments $args, string $name): array
+    public static function addresses(Arguments $args, string $name): array
     {
         $out = [];
         foreach ($args->stringList($name, self::MAX_RECIPIENTS, self::ADDRESS_MAX) as $i => $value) {
@@ -327,11 +339,13 @@ final class SaveDraftTool implements Tool
     }
 
     /**
+     * @internal also used by update_draft
+     *
      * @param list<Address> $addresses
      *
      * @return list<MimeAddress>
      */
-    private static function toMime(array $addresses): array
+    public static function toMime(array $addresses): array
     {
         $out = [];
         foreach ($addresses as $address) {
@@ -350,7 +364,7 @@ final class SaveDraftTool implements Tool
      *
      * @return list<string> 'Name <user@example.com>', like the other tools
      */
-    private static function display(array $addresses): array
+    public static function display(array $addresses): array
     {
         return array_map(
             static fn (MimeAddress $a): string => (new Address($a->getAddress(), $a->getName()))->toString(),

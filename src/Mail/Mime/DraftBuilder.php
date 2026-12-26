@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cartwright\ImapMcp\Mail\Mime;
 
 use Cartwright\ImapMcp\Auth\Account;
+use Cartwright\ImapMcp\Mail\AttachmentContent;
 use DateTimeImmutable;
 use Symfony\Component\Mime\Address as MimeAddress;
 use Symfony\Component\Mime\Email;
@@ -19,6 +20,8 @@ final class DraftBuilder
      * @param list<MimeAddress> $to
      * @param list<MimeAddress> $cc
      * @param list<string> $references Message-IDs without angle brackets, oldest first
+     * @param list<AttachmentContent> $attachments attached in this order
+     * @param string|null $messageId kept from an earlier version of the draft (update_draft); null = a new one
      */
     public static function build(
         Account $account,
@@ -29,8 +32,10 @@ final class DraftBuilder
         ?string $inReplyTo,
         array $references,
         DateTimeImmutable $date,
+        array $attachments = [],
+        ?string $messageId = null,
     ): Draft {
-        $messageId = bin2hex(random_bytes(16)) . '@' . self::domain($account->email);
+        $messageId ??= bin2hex(random_bytes(16)) . '@' . self::domain($account->email);
         $email = (new Email())
             ->from(new MimeAddress($account->email, $account->fromName ?? ''))
             ->to(...$to)
@@ -39,6 +44,9 @@ final class DraftBuilder
             ->text(str_replace(["\r\n", "\r"], "\n", $body), 'utf-8');
         if ($cc !== []) {
             $email->cc(...$cc);
+        }
+        foreach ($attachments as $attachment) {
+            $email->attach($attachment->content, $attachment->filename ?? 'attachment', $attachment->contentType);
         }
         $headers = $email->getHeaders();
         $headers->addIdHeader('Message-ID', $messageId);

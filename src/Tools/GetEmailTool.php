@@ -38,7 +38,8 @@ final class GetEmailTool implements Tool
         return [
             'title' => 'Read an email',
             'description' => 'Returns one email: headers, the body as plain text (HTML-only emails are converted), '
-                . 'attachment names, types and sizes (not their contents), and Message-ID / In-Reply-To for replies. '
+                . 'attachments with their index, name, type and size (read one with get_attachment), Message-ID / '
+                . 'In-Reply-To for replies, and whether it is a draft (change drafts with update_draft). '
                 . 'Identify the email by folder and uid from search_emails; pass its uidvalidity too so a changed '
                 . 'folder is detected. ' . MailOutput::UNTRUSTED_NOTE,
             'inputSchema' => [
@@ -82,6 +83,7 @@ final class GetEmailTool implements Tool
                     'references' => $strings,
                     'seen' => ['type' => 'boolean'],
                     'flagged' => ['type' => 'boolean'],
+                    'draft' => ['type' => 'boolean'],
                     'body' => ['type' => 'string'],
                     'body_format' => [
                         'type' => 'string',
@@ -93,17 +95,18 @@ final class GetEmailTool implements Tool
                         'items' => [
                             'type' => 'object',
                             'properties' => [
+                                'index' => ['type' => 'integer', 'description' => 'For get_attachment'],
                                 'filename' => ['type' => ['string', 'null']],
                                 'content_type' => ['type' => 'string'],
-                                'size' => ['type' => 'integer'],
+                                'size' => ['type' => 'integer', 'description' => 'Encoded size in bytes'],
                             ],
-                            'required' => ['filename', 'content_type', 'size'],
+                            'required' => ['index', 'filename', 'content_type', 'size'],
                         ],
                     ],
                 ],
                 'required' => [
                     'folder', 'uid', 'uidvalidity', 'date', 'from', 'to', 'cc', 'reply_to', 'subject', 'list_id',
-                    'message_id', 'in_reply_to', 'references', 'seen', 'flagged', 'body', 'body_format',
+                    'message_id', 'in_reply_to', 'references', 'seen', 'flagged', 'draft', 'body', 'body_format',
                     'body_truncated', 'attachments',
                 ],
             ],
@@ -152,14 +155,16 @@ final class GetEmailTool implements Tool
             'references' => $message->references,
             'seen' => $message->seen,
             'flagged' => $message->flagged,
+            'draft' => $message->draft,
             'body' => MailOutput::untrusted($message->body),
             'body_format' => $message->bodyFormat,
             'body_truncated' => $message->bodyTruncated,
-            'attachments' => array_map(static fn (AttachmentInfo $a): array => [
+            'attachments' => array_map(static fn (int $i, AttachmentInfo $a): array => [
+                'index' => $i + 1,
                 'filename' => $a->filename,
                 'content_type' => $a->contentType,
                 'size' => $a->size,
-            ], $message->attachments),
+            ], array_keys($message->attachments), $message->attachments),
         ];
 
         return ToolResult::success(MailOutput::text($structured), $structured);

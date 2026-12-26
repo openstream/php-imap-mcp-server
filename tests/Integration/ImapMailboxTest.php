@@ -25,6 +25,8 @@ use Cartwright\ImapMcp\Tools\MoveEmailTool;
 use Cartwright\ImapMcp\Tools\SaveDraftTool;
 use Cartwright\ImapMcp\Tools\SetFlagsTool;
 use Cartwright\ImapMcp\Tools\TrashEmailTool;
+use Cartwright\ImapMcp\Tools\UpdateDraftTool;
+use Cartwright\ImapMcp\Tools\GetAttachmentTool;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -46,6 +48,8 @@ use Webklex\PHPIMAP\Connection\Protocols\ImapProtocol;
 #[CoversClass(CreateFolderTool::class)]
 #[CoversClass(TrashEmailTool::class)]
 #[CoversClass(SetFlagsTool::class)]
+#[CoversClass(UpdateDraftTool::class)]
+#[CoversClass(GetAttachmentTool::class)]
 final class ImapMailboxTest extends TestCase
 {
     private const FIXTURES = ['iso-2022-jp', 'shift_jis', 'html-only', 'attachment', 'euc-jp', 'reply'];
@@ -561,6 +565,126 @@ final class ImapMailboxTest extends TestCase
         $port = getenv('IMAP_TEST_PORT');
         $port = is_string($port) && $port !== '' ? (int) $port : 3993;
         self::assertSame($port !== 3993, in_array('MOVE', $capabilities, true));
+    }
+
+    public function testAttachmentContentIsDecodedAndSizeLimited(): void
+    {
+        $uid = self::$uids['attachment'];
+
+        $pdf = $this->mailbox->attachment(self::$folder, $uid, 1, 1_000_000, null);
+        self::assertNotNull($pdf);
+        self::assertSame('見積書.pdf', $pdf->filename);
+        self::assertSame('application/pdf', $pdf->contentType);
+        self::assertStringStartsWith('%PDF-1.4 dummy', $pdf->content);
+        $notes = $this->mailbox->attachment(self::$folder, $uid, 2, 1_000_000, null);
+        self::assertNotNull($notes);
+        self::assertSame('attached notes', trim($notes->content));
+        self::assertSame('utf-8', strtolower((string) $notes->charset));
+
+        $tool = (new GetAttachmentTool($this->mailbox, new MailPolicy()))->call([
+            'folder' => self::$folder, 'uid' => $uid, 'uidvalidity' => $this->message('attachment')->uidValidity,
+            'index' => 1,
+        ])->toArray();
+        self::assertSame(base64_encode($pdf->content), $tool['content'][1]['resource']['blob'] ?? null);
+
+        try {
+            $this->mailbox->attachment(self::$folder, $uid, 3, 1_000_000, null);
+            self::fail('Expected a missing attachment error.');
+        } catch (MailException $e) {
+            self::assertStringContainsString('no attachment number 3', $e->getMessage());
+        }
+        $this->expectException(MailException::class);
+        $this->mailbox->attachment(self::$folder, $uid, 1, 100, null);
+    }
+
+    public function testFindByMessageId(): void
+    {
+        $found = $this->mailbox->findByMessageId(self::$folder, 'reply-1@example.com');
+
+        self::assertSame([self::$uids['reply']], $found->uids);
+        self::assertSame([], $this->mailbox->findByMessageId(self::$folder, 'none@example.com')->uids);
+    }
+
+    /**
+     * update_draft: the new version is saved with the same Message-ID and the attachments, the old one goes to the
+     * trash (or stays, without MOVE); a stale UID afterwards points to the current version.
+     */
+    public function testUpdateDraftReplacesTheDraftAndKeepsItsAttachments(): void
+    {
+        $imap = self::admin();
+        self::assertNotNull($imap);
+        $prefix = self::personalNamespace($imap);
+        $drafts = $prefix . 'update-drafts-' . bin2hex(random_bytes(3));
+        $trash = $prefix . 'update-trash-' . bin2hex(random_bytes(3));
+        foreach ([$drafts, $trash] as $folder) {
+            $imap->createFolder(ImapMailbox::encodeName($folder))->validatedData();
+        }
+        $eml = (string) file_get_contents(dirname(__DIR__) . '/fixtures/mail/attachment.eml');
+        $imap->appendMessage(ImapMailbox::encodeName($drafts), $eml, ['\\Draft', '\\Seen'])->validatedData();
+        $imap->logout();
+        $account = new Account(
+            'default',
+            'test@example.com',
+            'test-password',
+            self::host(),
+            self::port(),
+            'ssl',
+            null,
+            $drafts,
+        );
+        $tool = new UpdateDraftTool(
+            $this->mailbox,
+            $account,
+            new MailPolicy(trashFolder: $trash),
+            new DateTimeZone('Europe/Zurich'),
+        );
+        $before = $this->mailbox->message($drafts, 1, 20000, false, null);
+        self::assertNotNull($before);
+        self::assertTrue($before->draft);
+
+        $result = $tool->call([
+            'uid' => 1,
+            'uidvalidity' => $before->uidValidity,
+            'message_id' => 'attach-1@example.com',
+            'body' => "Grüezi\n\nNeue Fassung.",
+        ])->toArray();
+
+        self::assertFalse($result['isError'], json_encode($result, JSON_THROW_ON_ERROR));
+        $out = $result['structuredContent'];
+        $newUid = $out['uid'];
+        self::assertIsInt($newUid);
+        $after = $this->mailbox->message($drafts, $newUid, 20000, false, null);
+        self::assertNotNull($after);
+        self::assertSame("Grüezi\n\nNeue Fassung.", $after->body);
+        self::assertSame('attach-1@example.com', $after->messageId);
+        self::assertSame('見積書の送付', $after->subject);
+        self::assertTrue($after->draft);
+        self::assertCount(2, $after->attachments);
+        $pdf = $this->mailbox->attachment($drafts, $newUid, 1, 1_000_000, null);
+        $original = $this->mailbox->attachment(self::$folder, self::$uids['attachment'], 1, 1_000_000, null);
+        self::assertSame($original?->content, $pdf?->content);
+        self::assertSame('見積書.pdf', $pdf?->filename);
+
+        $port = getenv('IMAP_TEST_PORT');
+        if ($port === false || $port === '' || $port === '3993') {
+            // Courier has no MOVE: the old version stays, nothing is deleted.
+            self::assertSame('kept', $out['previous_version']);
+            self::assertSame([1, $newUid], $this->mailbox->search($drafts, new SearchCriteria())->uids);
+
+            return;
+        }
+        self::assertSame('moved_to_trash', $out['previous_version']);
+        self::assertSame([$newUid], $this->mailbox->search($drafts, new SearchCriteria())->uids);
+        self::assertCount(1, $this->mailbox->search($trash, new SearchCriteria())->uids, 'in the trash, not deleted');
+
+        $stale = $tool->call([
+            'uid' => 1,
+            'uidvalidity' => $before->uidValidity,
+            'message_id' => 'attach-1@example.com',
+            'body' => 'Agent',
+        ])->toArray();
+        self::assertTrue($stale['isError']);
+        self::assertStringContainsString(sprintf('current version is uid %d', $newUid), $stale['content'][0]['text']);
     }
 
     public function testUnknownUidIsNull(): void

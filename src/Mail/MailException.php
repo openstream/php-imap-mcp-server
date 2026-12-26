@@ -52,6 +52,19 @@ class MailException extends RuntimeException
         return new self('The mail server does not support moving messages (IMAP MOVE).');
     }
 
+    public static function attachmentNotFound(int $index): self
+    {
+        return new self(sprintf(
+            'The email has no attachment number %d. Use get_email to see its attachments.',
+            $index,
+        ));
+    }
+
+    public static function attachmentTooLarge(int $maxBytes): self
+    {
+        return new self(sprintf('The attachment is larger than the limit of %d bytes.', $maxBytes));
+    }
+
     public static function serverError(): self
     {
         return new self('The mail server returned an error.');

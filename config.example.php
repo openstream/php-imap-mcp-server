@@ -73,7 +73,11 @@ return [
         'list_folders' => true,
         'search_emails' => true,
         'get_email' => true,
+        // Returns one attachment (max 5 MB) as text, image or base64 resource; the content is untrusted.
+        'get_attachment' => false,
         'save_draft' => true,
+        // Changes a draft; detects edits made in the mail client. The old version is moved to the trash.
+        'update_draft' => false,
         // SMTP requires both tools and explicit approval in the client. Disabled until configured.
         'prepare_email' => false,
         'send_email' => false,

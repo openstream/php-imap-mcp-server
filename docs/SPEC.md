@@ -35,9 +35,9 @@ The upstream MVP covered reading, saving drafts and signing in with the mail acc
 | --- | --- |
 | MVP (v0.1, upstream) | Folder list, search and listing, fetching a message body, saving drafts, OAuth with an IMAP login (no mail password in the configuration file), audit log. Works per signed-in mail account, so several users are supported |
 | v0.2 (upstream) | Quoting the original message in reply drafts (`save_draft` `quote`). Attachment metadata (name, type, size) was already provided by `get_email` in v0.1 |
-| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); `trash_email` (UID MOVE to the trash folder); `set_flags` (UID STORE of \Seen, \Flagged, \Answered); per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
+| Unreleased (this fork) | Exact address allow list (`auth.oauth.allowed_emails`); SMTP sending with an immutable preview and an explicit confirmation (`prepare_email`, `send_email`); ManageSieve mail rules (`list_rules`, `preview_rule`, `create_rule`); `move_email` (IMAP UID MOVE); `create_folder` (IMAP CREATE below INBOX); `trash_email` (UID MOVE to the trash folder); `set_flags` (UID STORE of \Seen, \Flagged, \Answered); `get_attachment`; `update_draft` (detects edits made in a mail client); `server_capabilities` and `bin/check-compat.php`; per-client `any_source_ip`; English/German login page and reply-quote headers in English, German or Japanese (`runtime.language`); configurable SMTP and ManageSieve hosts; release deployment scripts |
 | Not implemented | A browser setup screen, a zip distribution with `vendor` |
-| Future | Receiving credentials in a request header (alternative for environments where a login page cannot be hosted), integration with an external IdP, fetching attachment contents |
+| Future | Receiving credentials in a request header (alternative for environments where a login page cannot be hosted), integration with an external IdP |
 
 **Non-goals**
 
@@ -68,7 +68,7 @@ The server targets PHP 8.4 on shared hosting and does not depend on the PHP imap
 
 - `webklex/php-imap` (`^6.2`): pure PHP IMAP implementation (no ext-imap)
   - Used for: connecting, TLS and certificate verification, LOGIN, LIST, STATUS, EXAMINE/SELECT, SEARCH, STORE, APPEND, UID MOVE
-  - FETCH responses are read by the project's own parser (`Mail/Imap/ResponseParser`). webklex's high-level API (`Message`) fetches the whole message and is not used. BODYSTRUCTURE gives the structure, only the body parts are fetched, and attachment contents are never read (see "9. Non-functional requirements", memory). webklex's tokenizer also mishandles `)` or `NIL` right after a quoted string
+  - FETCH responses are read by the project's own parser (`Mail/Imap/ResponseParser`). webklex's high-level API (`Message`) fetches the whole message and is not used. BODYSTRUCTURE gives the structure, only the body parts are fetched, and attachment contents are read only by `get_attachment` and `update_draft`, one part at a time and size-limited (see "9. Non-functional requirements", memory). webklex's tokenizer also mishandles `)` or `NIL` right after a quoted string
   - MIME header decoding and charset conversion are done by the project itself (mbstring). Japanese charsets are treated as Microsoft's extensions (CP932 family) so that characters such as ① or ～ are not garbled
 - `symfony/mime` (`^6.4` LTS): builds the MIME messages for drafts (IMAP APPEND) and outgoing mail. `egulias/email-validator` `^4.0` validates addresses
 - `symfony/mailer` (`^6.4` LTS): SMTP transport for `send_email` only
@@ -218,6 +218,8 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 | `list_folders` | 0.1 | enabled | readOnly | none | Folder names (converted to UTF-8), special use (Sent/Drafts/Trash, ...), total and unread counts |
 | `search_emails` | 0.1 | enabled | readOnly | folder (default INBOX), from, to, subject, text, list\_id, since, before, unread\_only, limit (default 20, max 50), cursor | Newest first (uid, date, sender, recipients, subject, List-Id, seen, has attachments, first 200 characters of the body) and next\_cursor, plus uidvalidity and the number of matches |
 | `get_email` | 0.1 | enabled | readOnly | folder, uid, uidvalidity (optional), max\_chars (default 20000), mark\_as\_read (default false) | Headers, text body (HTML-only messages are converted to text), attachment names, types and sizes, List-Id, Message-ID, In-Reply-To, References |
+| `get_attachment` | fork | disabled | readOnly | folder (default INBOX), uid, uidvalidity, index (from get\_email) | filename, content\_type, size, sha256, delivered\_as; the content as text, image or embedded resource |
+| `update_draft` | fork | disabled | write (non-destructive) | uid, uidvalidity, message\_id (from get\_email), to, cc, subject, body, remove\_attachments (all optional) | uid of the new version, previous\_uid, previous\_version (moved\_to\_trash, kept, already\_gone), trash\_folder, attachments, warning |
 | `save_draft` | 0.1 | enabled | write (non-destructive) | to, cc, subject, body (text), in\_reply\_to\_uid (optional), in\_reply\_to\_folder (default INBOX), in\_reply\_to\_uidvalidity (optional), quote (default none, 0.2), max\_quote\_chars (default 20000, 0.2) | UID of the draft saved with IMAP APPEND in the Drafts folder. Replies get In-Reply-To and References automatically, so the draft can be opened and sent from a mail client. With quote `full` the server quotes the original body (0.2) |
 | `move_email` | fork | disabled | write (non-destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required), to\_folder | moved\_count, moved, not\_found, new\_uids |
 | `trash_email` | fork | disabled | write (reversible, marked destructive) | folder (default INBOX), uids (1 to 50), uidvalidity (required) | trash\_folder, moved\_count, moved, not\_found, new\_uids |
@@ -233,7 +235,7 @@ Read tools and `save_draft` are enabled by default. Every other write tool appea
 **Common rules**
 
 - Arguments are defined with JSON Schema and their types and limits are checked on receipt. Each read tool also defines an `outputSchema`
-- A message is identified by "folder + UID". When UIDVALIDITY has changed, the tool returns an error asking for a new search (`search_emails` returns the uidvalidity to pass to `get_email`, `move_email`, `trash_email`, `set_flags` and `save_draft`; it is also part of the cursor)
+- A message is identified by "folder + UID". When UIDVALIDITY has changed, the tool returns an error asking for a new search (`search_emails` returns the uidvalidity to pass to `get_email`, `get_attachment`, `move_email`, `trash_email`, `set_flags`, `save_draft` and `update_draft`; it is also part of the cursor)
 - `since` and `before` are `YYYY-MM-DD`. As in IMAP they are day-based: `since` includes the day, `before` excludes it. `text` searches both headers and body. Non-ASCII search terms are sent with `CHARSET UTF-8`
 - The cursor is an opaque string bound to the search criteria (using it with other criteria gives `-32602`). When the time budget is about to run out, partial results and a cursor are returned
 - Folder names are exchanged in UTF-8 (the server converts to and from IMAP's modified UTF-7). Special use is detected from SPECIAL-USE flags and, on servers without them, guessed from names (Sent, Drafts, ...)
@@ -303,6 +305,20 @@ The original message is quoted with ">" below the reply. The server copies the o
 - No other flag can be set or removed: there is no free flag list, and the mailbox layer refuses everything except these three, so `\Deleted` and `\Draft` are never touched
 - `uidvalidity` is required; a changed UIDVALIDITY returns an error. UIDs that do not exist are reported in `not_found`
 - The folder must be allowed by `policy.allowed_folders`
+
+**get_attachment details**
+
+- The attachment index is the position in `get_email`'s `attachments` list (starting at 1). `get_email` also returns `draft` (the `\Draft` flag)
+- At most 5 MiB decoded. Larger attachments are refused from their BODYSTRUCTURE size before anything is downloaded
+- `text/*`, JSON, XML and YAML are returned as UTF-8 text inside the untrusted-content markers, cut at `policy.body_max_chars`; PNG, JPEG, GIF and WebP as MCP image content; everything else as an embedded resource (`imap-attachment:///` URI, base64 blob). The server never converts, renders or extracts text from files
+- The structured result has the SHA-256 of the content, so a client can check what it received. The audit log records folder, uid, index, size and kind, never the content
+
+**update_draft details**
+
+- IMAP messages cannot be changed. A mail client that edits a draft saves a new message and removes the old one, so folder + UID + UIDVALIDITY identify exactly the version that was read. When that UID no longer exists in the Drafts folder or is flagged `\Deleted`, nothing is saved: the server looks the draft up by its Message-ID (from the old version or the `message_id` argument) and names the current version, which the caller reads again before applying its change. A `message_id` that does not match the UID is refused
+- Only the Drafts folder (auth.oauth.folders.drafts or the `\Drafts` special use). Fields that are not given are taken from the current version; `remove_attachments` leaves out attachments by index; all other attachments are copied byte for byte (at most 15 MiB together). The body is replaced completely; an HTML or truncated body cannot be kept and requires a new `body`
+- The new version keeps the Message-ID, In-Reply-To and References and gets `\Draft \Seen`. Order: APPEND the new version, then UID MOVE the old one to the trash folder (resolved like `trash_email`, including `policy.trash_folder`). Without MOVE, without a unique trash folder or when the move fails, the old version stays and `warning` says that there are two versions. Nothing is flagged `\Deleted` or expunged
+- The audit log records the uid, which fields were changed, recipients, subject and body length (not the body), the outcome and the number of attachments
 
 **server_capabilities details**
 
@@ -479,7 +495,9 @@ return [
         'list_folders'  => true,
         'search_emails' => true,
         'get_email'     => true,
+        'get_attachment' => false,
         'save_draft'    => true,
+        'update_draft'  => false,
         'prepare_email' => false,
         'send_email'    => false,
         'list_rules'    => false,
@@ -529,7 +547,7 @@ Every request connects to IMAP and disconnects, and answering reliably within PH
 | Response time | p95 within 3 seconds for `search_emails` (20 results) and `get_email`, including the IMAP connection on the same host |
 | Time budget | 25 seconds per request by default (`runtime.request_budget_sec`). If it is about to run out, partial results and next\_cursor are returned. IMAP connection timeout 10 seconds |
 | Amount fetched | Lists fetch headers and the start of the body only. Bodies are truncated at 20,000 characters and the truncation is reported |
-| Memory | Within 128 MB per request. Attachment contents are never loaded |
+| Memory | Within 128 MB per request. Attachment contents are loaded only one at a time by `get_attachment` (at most 5 MiB) and `update_draft` (at most 15 MiB together) |
 | Character encoding | ISO-2022-JP, Shift\_JIS, EUC-JP and other charsets, MIME-encoded headers and IMAP modified UTF-7 folder names are converted correctly to UTF-8. Unconvertible characters become replacement characters, not errors |
 | Mail created | UTF-8. Subjects encoded with RFC 2047. Non-ASCII display names handled correctly |
 | Logs | JSON Lines, one file per day, kept for 30 days. Passwords, tokens and bodies are never logged |

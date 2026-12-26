@@ -7,8 +7,8 @@ namespace Cartwright\ImapMcp\Mail;
 /**
  * One mail account for the length of one request (SPEC.md 4: connect, work, disconnect).
  *
- * Folder names are UTF-8 here; implementations convert to the server's encoding. Implementations must not
- * download attachment contents.
+ * Folder names are UTF-8 here; implementations convert to the server's encoding. Only attachment() downloads
+ * attachment contents, one at a time and size-limited.
  *
  * @throws MailException from every method
  */
@@ -52,6 +52,27 @@ interface Mailbox
      * @param int|null $uidValidity when given and the folder's current value differs, throws UidValidityChanged
      */
     public function message(string $folder, int $uid, int $maxChars, bool $markSeen, ?int $uidValidity): ?MessageDetail;
+
+    /**
+     * The decoded content of one attachment, or null when the UID does not exist.
+     *
+     * @param int $index 1-based position in the message's attachment list (as MessageDetail::$attachments)
+     * @param int $maxBytes larger attachments throw MailException::attachmentTooLarge() without being downloaded
+     *
+     * @throws MailException also when there is no such attachment or UIDVALIDITY differs from $uidValidity
+     */
+    public function attachment(
+        string $folder,
+        int $uid,
+        int $index,
+        int $maxBytes,
+        ?int $uidValidity,
+    ): ?AttachmentContent;
+
+    /**
+     * UIDs of the messages in the folder whose Message-ID header is $messageId (without angle brackets).
+     */
+    public function findByMessageId(string $folder, string $messageId): SearchResult;
 
     /**
      * Saves a message to the folder with the \Draft and \Seen flags (IMAP APPEND). Never sends anything.

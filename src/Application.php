@@ -37,6 +37,7 @@ use Cartwright\ImapMcp\Mail\Imap\ImapMailbox;
 use Cartwright\ImapMcp\Mail\Mailbox;
 use Cartwright\ImapMcp\Mcp\ErrorCode;
 use Cartwright\ImapMcp\Mcp\Server;
+use Cartwright\ImapMcp\Tools\GetAttachmentTool;
 use Cartwright\ImapMcp\Tools\GetEmailTool;
 use Cartwright\ImapMcp\Tools\CreateFolderTool;
 use Cartwright\ImapMcp\Tools\MoveEmailTool;
@@ -46,6 +47,7 @@ use Cartwright\ImapMcp\Tools\SearchEmailsTool;
 use Cartwright\ImapMcp\Tools\ServerCapabilitiesTool;
 use Cartwright\ImapMcp\Tools\SetFlagsTool;
 use Cartwright\ImapMcp\Tools\TrashEmailTool;
+use Cartwright\ImapMcp\Tools\UpdateDraftTool;
 use Cartwright\ImapMcp\Tools\Tool;
 use Cartwright\ImapMcp\Tools\ToolRegistry;
 use Cartwright\ImapMcp\Tools\RulesTool;
@@ -299,11 +301,13 @@ final class Application
             new ListFoldersTool($mailbox, $policy),
             new SearchEmailsTool($mailbox, $policy, $timezone, $deadline),
             new GetEmailTool($mailbox, $policy, $timezone),
+            new GetAttachmentTool($mailbox, $policy),
             new MoveEmailTool($mailbox, $policy),
             new TrashEmailTool($mailbox, $policy),
             new SetFlagsTool($mailbox, $policy),
             new CreateFolderTool($mailbox, $policy),
             new SaveDraftTool($mailbox, $account, $policy, $timezone, $this->config->runtime->language),
+            new UpdateDraftTool($mailbox, $account, $policy, $timezone),
             new OutgoingMailTool($outgoing, false),
             new OutgoingMailTool($outgoing, true),
             new RulesTool($rules, 'list_rules'),

@@ -24,7 +24,9 @@ Each tool is switched on or off in `config.php` (`tools`). Disabled tools are ne
 | `list_folders` | on | Lists folders with special use (inbox, sent, drafts, trash, junk, ...) and message counts. |
 | `search_emails` | on | Searches one folder by from, to, subject, text, List-Id, date range or unread state; newest first, paginated. |
 | `get_email` | on | Returns one message: headers, body as text (HTML converted), attachment list. Can mark it as read. |
+| `get_attachment` | off | Returns one attachment (at most 5 MB): text as text, PNG/JPEG/GIF/WebP as images, other files as a base64 resource. Content is untrusted. |
 | `save_draft` | on | Saves a plain-text draft. Replies are threaded (`In-Reply-To`, `References`) and can quote the original. |
+| `update_draft` | off | Changes a draft; fields not given (and the attachments) are kept. If the user changed the draft in their mail client since it was read, nothing is saved and the current version is named. The new version is saved first, then the old one is moved to the trash. |
 | `move_email` | off | Moves up to 50 messages with IMAP `UID MOVE`. Refuses servers without `MOVE`; can refuse moves to trash. |
 | `trash_email` | off | Moves up to 50 messages to the trash folder with IMAP `UID MOVE`. The target is the server's trash folder, never chosen by the caller; messages already in the trash are refused. |
 | `create_folder` | off | Creates one folder below INBOX with IMAP `CREATE`; the parent must exist, an existing folder returns `created: false`. |
