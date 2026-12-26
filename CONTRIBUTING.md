@@ -98,6 +98,13 @@ git log --oneline upstream/main      # what changed upstream
 
 Port security fixes promptly and other changes only when they fit this project. Mention the upstream commit in the commit message and in `CHANGELOG.md`. Dependency updates come from this repository's own Dependabot and need no porting.
 
+The test suite still contains upstream's tests: the MCP server, OAuth, IMAP reading and response parsing, MIME and the Japanese charsets, `save_draft`, configuration and logging. They keep their upstream class and method names, so an upstream change to a test can be matched to ours; some expectations were adapted where this fork changed the behaviour. Do not rename or remove them without a reason. Everything else is this fork's own: ManageSieve and rules, SMTP sending, `move_email`, `create_folder`, `trash_email`, `set_flags`, `get_attachment`, `update_draft`, attachments and forwarding, `server_capabilities`, and the integration tests against Dovecot (upstream tests against Courier only). To see which test methods come from upstream:
+
+```sh
+comm -12 <(git grep -hoE 'function test[A-Za-z0-9_]+' upstream/main -- tests | sort -u) \
+         <(grep -rhoE 'function test[A-Za-z0-9_]+' tests | sort -u)
+```
+
 ## Pull requests
 
 - Keep each pull request focused on one change, and describe what it changes and why.
